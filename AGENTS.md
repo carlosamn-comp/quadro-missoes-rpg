@@ -30,7 +30,7 @@
 - API tests use `RequestMaker`, `QuestsSeed` from `@repo/db/test`, and checkers under `apps/rest-server/test/checkers/`. Imports of `@repo/*/test` or `#test/*` are forbidden in production code by oxlint.
 - `@repo/env` loads the root env file, then the same filename relative to the package working directory; file values overwrite existing environment values. Keep package-specific commands in their package directory or run them through Nx.
 - `migrate:test` explicitly sets `MIGRATE_ENV_FILE=test.env`; keep this override because Nx may already have loaded the dev `DATABASE_URL`. See `packages/db/drizzle.config.ts` for precedence.
-- Drizzle ORM and Kit are pinned to **1.0.0-rc.4**; follow local v1 table/query patterns. Schema changes go in `packages/db/src/schema/`, then `bun run migrate:generate`; include the generated migration and apply it to both databases. New tables must be exported in `schema/index.ts` and registered in `schema/relations.ts`.
+- only if a bonus needs it Drizzle ORM and Kit are pinned to **1.0.0-rc.4**; follow local v1 table/query patterns. Schema changes (only if a bonus needs one) go in `packages/db/src/schema/`, then `bun run migrate:generate`; include the generated migration and apply it to both databases. New tables must be exported in `schema/index.ts` and registered in `schema/relations.ts`.
 
 ## Wiring and contracts
 
