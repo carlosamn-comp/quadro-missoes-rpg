@@ -47,6 +47,18 @@ describe('POST /quests', () => {
     });
   });
 
+  it('should create a quest with createdAt less than five seconds from now', async () => {
+    const body = { title: 'New quest', description: 'Created just now.' };
+    const response = await requestMaker.post({ endpoint, body });
+    const now = Date.now();
+
+    const questDb = (await dbClient.query.questTable.findFirst({ where: { id: questId } }))!;
+    checkQuest(response.data, questDb);
+
+    const createdAt = new Date(response.data.createdAt).getTime();
+    expect(Math.abs(createdAt - now)).toBeLessThan(5_000);
+  });
+
   it('should ignore a difficulty sent by the client', async () => {
     const body = { title: 'Urgent: production checkout is down', description: 'desc', difficulty: 'high' } as any;
     const response = await requestMaker.post({ endpoint, body });

@@ -20,7 +20,7 @@ const DifficultyColumn = z.enum(QUEST_DIFFICULTIES);
 export const QuestsDbDatasource = {
   async create(input: QuestInput): Promise<QuestData> {
     const id = DatabaseIdGenerator.generate(EXTERNAL_ID_PREFIX);
-    const createdAt = new Date(Date.now() + 3 * 60 * 60 * 1000);
+    const createdAt = new Date();
 
     const [quest] = await dbClient
       .insert(questTable)
