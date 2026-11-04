@@ -8,6 +8,8 @@ export default mergeConfig(
       environment: 'jsdom',
       setupFiles: ['./src/setup-tests.ts'],
       globals: true,
+      // Parallel module loading can leave atomic component exports undefined on Windows.
+      fileParallelism: process.platform !== 'win32',
       server: {
         deps: {
           inline: ['zod'],

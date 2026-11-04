@@ -89,18 +89,31 @@ describe('QuestBoardPage', () => {
     expect(createQuest).not.toHaveBeenCalled();
   });
 
-  it('creates a quest and refetches the board on success', async () => {
+  it.each(['normal', 'high'] as const)('creates a %s quest and refetches the board on success', async difficulty => {
     const user = userEvent.setup();
-    createQuest.mockResolvedValue({ ...OPEN_QUEST, id: 'q_2', title: 'Nova missão criada' });
+    createQuest.mockResolvedValue({
+      ...OPEN_QUEST,
+      id: 'q_2',
+      title: 'Nova missão criada',
+      difficulty,
+      xpReward: difficulty === 'high' ? 50 : 25,
+    });
 
     render(<QuestBoardPage />);
 
     await user.click(screen.getByRole('button', { name: 'Nova missão' }));
     await user.type(screen.getByLabelText('Título da missão'), 'Nova missão criada');
     await user.type(screen.getByLabelText('Descrição'), 'Descrição da missão');
+    if (difficulty !== 'normal') {
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Dificuldade' }), difficulty);
+    }
     await user.click(screen.getByRole('button', { name: 'Publicar missão' }));
 
-    expect(createQuest).toHaveBeenCalledWith({ title: 'Nova missão criada', description: 'Descrição da missão' });
+    expect(createQuest).toHaveBeenCalledWith({
+      title: 'Nova missão criada',
+      description: 'Descrição da missão',
+      difficulty,
+    });
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

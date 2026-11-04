@@ -3,8 +3,9 @@ import { TextAreaInput, TextInput } from '@atomic/atm.text-input';
 import { InputLabel } from '@atomic/atm.typography';
 import { Col, Grid } from '@atomic/obj.grid';
 import { Modal } from '@atomic/obj.modal';
-import type { QuestInput } from '@domain/model/quest.model';
+import type { QuestDifficulty, QuestInput } from '@domain/model/quest.model';
 import { type FormEvent, useRef, useState } from 'react';
+import { QUEST_DIFFICULTY_LABEL } from './quest-presentation';
 
 const TITLE_MAX_LENGTH = 200;
 const DESCRIPTION_MAX_LENGTH = 5000;
@@ -22,6 +23,7 @@ interface CreateQuestModalProps {
 export function CreateQuestModal(props: CreateQuestModalProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [difficulty, setDifficulty] = useState<QuestDifficulty>('normal');
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
@@ -45,10 +47,11 @@ export function CreateQuestModal(props: CreateQuestModalProps) {
       return;
     }
 
-    const succeeded = await props.onSubmit({ title: title.trim(), description: description.trim() });
+    const succeeded = await props.onSubmit({ title: title.trim(), description: description.trim(), difficulty });
     if (succeeded) {
       setTitle('');
       setDescription('');
+      setDifficulty('normal');
       setSubmitAttempted(false);
     }
   };
@@ -104,6 +107,20 @@ export function CreateQuestModal(props: CreateQuestModalProps) {
                 {descriptionError}
               </p>
             )}
+          </Col>
+          <Col sm={12} className="mb-md">
+            <InputLabel htmlFor="quest-difficulty">Dificuldade</InputLabel>
+            <select
+              id="quest-difficulty"
+              value={difficulty}
+              onChange={event => setDifficulty(event.target.value as QuestDifficulty)}
+              className="border-background-strong text-neutral-strong font-primary h-[44px] w-full rounded-[4px] border bg-[#f5ecd6] px-sm text-sm focus:ring-2 focus:ring-primary/50 focus:outline-hidden">
+              {Object.entries(QUEST_DIFFICULTY_LABEL).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </Col>
           <Col sm={12}>
             <Button type="submit" variant="cta" expanded loading={props.isLoading}>

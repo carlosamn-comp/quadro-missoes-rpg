@@ -19,4 +19,5 @@ export type QuestData = Omit<Quest, 'xpReward'>;
 export interface QuestInput {
   title: string;
   description: string;
+  difficulty?: QuestDifficulty;
 }
