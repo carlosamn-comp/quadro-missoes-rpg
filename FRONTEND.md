@@ -80,4 +80,4 @@ router (a single screen, rendered directly from `App.tsx`).
 A 3-column kanban board (Pergaminhos Novos / Em Jornada / Lendas Concluídas), one column per real quest
 status, with a modal to create new quests. Moving a quest between columns is
 client-side only — the backend doesn't expose `PATCH /quests/:id` yet (see the root [`README.md`](README.md)
-TODOs). Difficulty and XP reward are read-only, set by the backend — the frontend has no say in either.
+TODOs). Difficulty is chosen when creating a quest, while the XP reward is calculated by the backend.
