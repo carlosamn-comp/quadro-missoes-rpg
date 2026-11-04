@@ -6,6 +6,8 @@ import type { ListQuestsInput } from '#domain/quests/list-quests.use-case.js';
 
 export const QuestStatusEnum = z.enum(QUEST_STATUSES);
 export const QuestDifficultyEnum = z.enum(QUEST_DIFFICULTIES);
+export const QuestTitle = z.string().trim().min(1).max(200);
+export const QuestDescription = z.string().trim().min(1).max(5000);
 
 export const QuestResponse = z
   .object({
@@ -20,8 +22,8 @@ export const QuestResponse = z
   .meta({ id: 'QuestResponse' }) satisfies ZodType<Quest>;
 
 export const QuestRequest = z.object({
-  title: z.string().trim().min(1).max(200),
-  description: z.string().trim().min(1).max(5000),
+  title: QuestTitle,
+  description: QuestDescription,
   difficulty: QuestDifficultyEnum.default('normal'),
 }) satisfies ZodType<QuestInput>;
 
