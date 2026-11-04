@@ -60,6 +60,24 @@ describe('listQuests', () => {
 });
 
 describe('createQuest', () => {
+  it.each([
+    ['easy', 10],
+    ['normal', 25],
+    ['high', 50],
+  ] as const)('POSTs %s difficulty as JSON and returns the parsed quest', async (difficulty, xpReward) => {
+    const questResponse = { ...QUEST_RESPONSE, difficulty, xpReward };
+    mockFetchOnce(questResponse);
+    const input = { title: 'Enfrentar o dragão', description: 'Derrote a besta', difficulty };
+
+    const result = await createQuest(input);
+
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/v1\/quests$/),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify(input) }),
+    );
+    expect(result).toEqual(questResponse);
+  });
+
   it('POSTs the input as JSON and returns the parsed quest', async () => {
     mockFetchOnce(QUEST_RESPONSE);
 

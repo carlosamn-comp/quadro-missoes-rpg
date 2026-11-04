@@ -45,7 +45,7 @@ describe('CreateQuestModal', () => {
     expect(screen.queryByText('Informe o título da missão.')).not.toBeInTheDocument();
   });
 
-  it('submits the trimmed title and description, then clears the form on success', async () => {
+  it('submits the trimmed title and description with normal difficulty by default', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn().mockResolvedValue(true);
     render(<CreateQuestModal opened onClose={vi.fn()} onSubmit={onSubmit} isLoading={false} />);
@@ -54,9 +54,36 @@ describe('CreateQuestModal', () => {
     await user.type(screen.getByLabelText('Descrição'), '  Derrote a besta  ');
     await user.click(screen.getByRole('button', { name: 'Publicar missão' }));
 
-    expect(onSubmit).toHaveBeenCalledWith({ title: 'Enfrentar o dragão', description: 'Derrote a besta' });
+    expect(onSubmit).toHaveBeenCalledWith({
+      title: 'Enfrentar o dragão',
+      description: 'Derrote a besta',
+      difficulty: 'normal',
+    });
     expect(screen.getByLabelText('Título da missão')).toHaveValue('');
     expect(screen.getByLabelText('Descrição')).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Dificuldade' })).toHaveValue('normal');
+  });
+
+  it.each(['easy', 'high'] as const)('submits %s difficulty and resets it to normal on success', async difficulty => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    render(<CreateQuestModal opened onClose={vi.fn()} onSubmit={onSubmit} isLoading={false} />);
+
+    const difficultySelect = screen.getByRole('combobox', { name: 'Dificuldade' });
+    expect(difficultySelect).toHaveValue('normal');
+    expect(screen.getByRole('option', { name: 'Fácil' })).toHaveValue('easy');
+    expect(screen.getByRole('option', { name: 'Normal' })).toHaveValue('normal');
+    expect(screen.getByRole('option', { name: 'Difícil' })).toHaveValue('high');
+
+    await user.type(screen.getByLabelText('Título da missão'), 'Enfrentar o dragão');
+    await user.type(screen.getByLabelText('Descrição'), 'Derrote a besta');
+    await user.selectOptions(difficultySelect, difficulty);
+    await user.click(screen.getByRole('button', { name: 'Publicar missão' }));
+
+    expect(onSubmit).toHaveBeenCalledWith({ title: 'Enfrentar o dragão', description: 'Derrote a besta', difficulty });
+    expect(screen.getByLabelText('Título da missão')).toHaveValue('');
+    expect(screen.getByLabelText('Descrição')).toHaveValue('');
+    expect(difficultySelect).toHaveValue('normal');
   });
 
   it('keeps the form filled when the submission fails', async () => {
@@ -66,9 +93,12 @@ describe('CreateQuestModal', () => {
 
     await user.type(screen.getByLabelText('Título da missão'), 'Enfrentar o dragão');
     await user.type(screen.getByLabelText('Descrição'), 'Derrote a besta');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Dificuldade' }), 'high');
     await user.click(screen.getByRole('button', { name: 'Publicar missão' }));
 
     expect(screen.getByLabelText('Título da missão')).toHaveValue('Enfrentar o dragão');
+    expect(screen.getByLabelText('Descrição')).toHaveValue('Derrote a besta');
+    expect(screen.getByRole('combobox', { name: 'Dificuldade' })).toHaveValue('high');
   });
 
   it('shows the error message when one is given', () => {
