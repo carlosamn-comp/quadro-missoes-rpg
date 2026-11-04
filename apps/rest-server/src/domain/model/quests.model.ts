@@ -15,6 +15,7 @@ export interface Quest {
 }
 
 export type QuestData = Omit<Quest, 'xpReward'>;
+export type QuestUpdateInput = Partial<Pick<QuestData, 'title' | 'description' | 'difficulty' | 'status'>>;
 
 export interface QuestInput {
   title: string;

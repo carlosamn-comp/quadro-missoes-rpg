@@ -1,7 +1,13 @@
 import type { Paginated } from '@repo/core/pagination';
 import { type ZodType, z } from 'zod';
 import { PageRequest, PaginatedResponse } from '#api/common/common.payload.js';
-import { QUEST_DIFFICULTIES, QUEST_STATUSES, type Quest, type QuestInput } from '#domain/model/quests.model.js';
+import {
+  QUEST_DIFFICULTIES,
+  QUEST_STATUSES,
+  type Quest,
+  type QuestInput,
+  type QuestUpdateInput,
+} from '#domain/model/quests.model.js';
 import type { ListQuestsInput } from '#domain/quests/list-quests.use-case.js';
 
 export const QuestStatusEnum = z.enum(QUEST_STATUSES);
@@ -38,6 +44,18 @@ export const QuestRequest = z.object({
   description: QuestDescription,
   difficulty: QuestDifficultyEnum.default('normal'),
 }) satisfies ZodType<QuestInput>;
+
+export const QuestUpdateRequest = z
+  .object({
+    title: QuestTitle.optional(),
+    description: QuestDescription.optional(),
+    difficulty: QuestDifficultyEnum.optional(),
+    status: QuestStatusEnum.optional(),
+  })
+  .refine(
+    input => Object.values(input).some(value => value !== undefined),
+    'Informe ao menos um campo para atualizar a missão.',
+  ) satisfies ZodType<QuestUpdateInput>;
 
 export const QuestParams = z.object({
   id: z
