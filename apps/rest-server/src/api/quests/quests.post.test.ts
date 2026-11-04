@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, mock, spyOn } fro
 import { DatabaseIdGenerator, dbClient } from '@repo/db';
 import { clearDatabase } from '@repo/db/test';
 import { API_PREFIX } from '#api/rest.config.js';
-import type { Quest, QuestInput } from '#domain/model/quests.model.js';
+import type { Quest, QuestDifficulty, QuestInput } from '#domain/model/quests.model.js';
 import { checkErrors } from '#test/checkers/checker.test.js';
 import { checkQuest } from '#test/checkers/quests.checker.test.js';
 import { ValidationError } from '#test/checkers/validation.error.test.js';
@@ -12,6 +12,11 @@ describe('POST /quests', () => {
   const endpoint = `${API_PREFIX}/quests`;
   const questId = 'q_123';
   const invalidDataMessage = 'Os dados enviados são inválidos. Por favor, reveja as informações.';
+  const difficultyCases: Array<[QuestDifficulty, number]> = [
+    ['easy', 10],
+    ['normal', 25],
+    ['high', 50],
+  ];
 
   let requestMaker: RequestMaker<Quest, QuestInput>;
 
@@ -59,13 +64,21 @@ describe('POST /quests', () => {
     expect(Math.abs(createdAt - now)).toBeLessThan(5_000);
   });
 
-  it('should ignore a difficulty sent by the client', async () => {
-    const body = { title: 'Urgent: production checkout is down', description: 'desc', difficulty: 'high' } as any;
+  it.each(difficultyCases)('should create a quest with %s difficulty and %d XP', async (difficulty, xpReward) => {
+    const body = { title: 'Urgent: production checkout is down', description: 'desc', difficulty };
     const response = await requestMaker.post({ endpoint, body });
 
     const questDb = (await dbClient.query.questTable.findFirst({ where: { id: questId } }))!;
     checkQuest(response.data, questDb);
-    expect(questDb.difficulty).toBe('normal');
+    expect(response.data.xpReward).toBe(xpReward);
+    expect(questDb.difficulty).toBe(difficulty);
+  });
+
+  it('should give an error if difficulty is legendary', async () => {
+    const body = { title: 'New quest', description: 'desc', difficulty: 'legendary' } as any;
+    const response = await requestMaker.post({ endpoint, body, expectedStatus: 422 });
+
+    checkErrors(response, [{ code: 'VAL_01', message: invalidDataMessage }]);
   });
 
   it('should give an error if title is missing', async () => {
