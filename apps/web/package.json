@@ -10,7 +10,7 @@
     "build": "tsc -b && bunx --bun vite build",
     "preview": "bunx --bun vite preview --port 4000",
     "typecheck": "tsc -b",
-    "test": "bunx --bun vitest run",
+    "test": "bunx vitest run",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build"
   },
