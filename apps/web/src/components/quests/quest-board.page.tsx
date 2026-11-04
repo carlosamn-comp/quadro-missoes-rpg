@@ -8,6 +8,7 @@ import { useListQuests } from '@domain/quests/use-list-quests.use-case';
 import { useUpdateQuest } from '@domain/quests/use-update-quest.use-case';
 import { useMemo, useState } from 'react';
 import { CreateQuestModal } from './create-quest-modal.component';
+import { EditQuestModal } from './edit-quest-modal.component';
 import { QuestBoardHeader } from './quest-board-header.component';
 import { QuestColumn } from './quest-column.component';
 import { QuestPlayerHud } from './quest-player-hud.component';
@@ -18,6 +19,7 @@ const QuestBoardPage = () => {
   const { createQuest, isLoading: isCreating, error: createError } = useCreateQuest();
   const { updateQuest, isLoading: isUpdating, error: updateError } = useUpdateQuest();
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [questToEdit, setQuestToEdit] = useState<Quest | null>(null);
   // Only the first load replaces the board with a spinner; refetches keep the current columns on screen.
   const isInitialLoading = isLoading && quests.length === 0;
   const isAdvanceDisabled = isUpdating || isLoading;
@@ -50,6 +52,11 @@ const QuestBoardPage = () => {
       refetch();
     }
     return Boolean(created);
+  };
+
+  const handleEditSuccess = () => {
+    setQuestToEdit(null);
+    refetch();
   };
 
   return (
@@ -94,6 +101,7 @@ const QuestBoardPage = () => {
                 subtitle={column.subtitle}
                 quests={column.quests}
                 onAdvance={handleAdvance}
+                onEdit={setQuestToEdit}
                 isAdvanceDisabled={isAdvanceDisabled}
               />
             ))}
@@ -108,6 +116,14 @@ const QuestBoardPage = () => {
         isLoading={isCreating}
         errorMessage={createError?.message}
       />
+      {questToEdit && (
+        <EditQuestModal
+          key={questToEdit.id}
+          quest={questToEdit}
+          onClose={() => setQuestToEdit(null)}
+          onSuccess={handleEditSuccess}
+        />
+      )}
     </Grid>
   );
 };

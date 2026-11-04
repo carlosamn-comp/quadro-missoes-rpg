@@ -7,10 +7,19 @@ interface QuestColumnProps {
   subtitle: string;
   quests: Quest[];
   onAdvance: (quest: Quest) => void;
+  onEdit: (quest: Quest) => void;
   isAdvanceDisabled: boolean;
 }
 
-export const QuestColumn = ({ status, title, subtitle, quests, onAdvance, isAdvanceDisabled }: QuestColumnProps) => (
+export const QuestColumn = ({
+  status,
+  title,
+  subtitle,
+  quests,
+  onAdvance,
+  onEdit,
+  isAdvanceDisabled,
+}: QuestColumnProps) => (
   <section
     className="border-background-strong flex flex-col rounded-[6px] border"
     style={{ background: 'var(--pergaminho-coluna)' }}>
@@ -42,6 +51,7 @@ export const QuestColumn = ({ status, title, subtitle, quests, onAdvance, isAdva
           quest={quest}
           columnStatus={status}
           onAdvance={onAdvance}
+          onEdit={onEdit}
           isAdvanceDisabled={isAdvanceDisabled}
         />
       ))}

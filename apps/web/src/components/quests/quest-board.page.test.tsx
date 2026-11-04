@@ -34,6 +34,16 @@ const OPEN_QUEST: Quest = {
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 
+const RESOLVED_QUEST: Quest = {
+  ...OPEN_QUEST,
+  id: 'q_2',
+  title: 'Explorar a floresta',
+  description: 'Encontre o caminho seguro',
+  status: 'resolved',
+  difficulty: 'high',
+  xpReward: 50,
+};
+
 const STATUS_TRANSITIONS = [
   { status: 'open', label: 'Aceitar missão', nextStatus: 'in_progress', nextColumn: 'Em Jornada' },
   { status: 'in_progress', label: 'Selar a vitória', nextStatus: 'resolved', nextColumn: 'Lendas Concluídas' },
@@ -89,6 +99,118 @@ describe('QuestBoardPage', () => {
 
     expect(screen.getByText(OPEN_QUEST.title)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Pergaminhos Novos' })).toBeInTheDocument();
+  });
+
+  describe('quest editing', () => {
+    it('opens the selected quest for editing with its current values', async () => {
+      const user = userEvent.setup();
+      useListQuestsMock.mockReturnValue({
+        quests: [OPEN_QUEST, RESOLVED_QUEST],
+        isLoading: false,
+        error: null,
+        refetch,
+      });
+
+      render(<QuestBoardPage />);
+
+      expect(screen.queryByRole('dialog', { name: 'Editar missão' })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: `Editar missão: ${RESOLVED_QUEST.title}` }));
+
+      expect(screen.getByRole('dialog', { name: 'Editar missão' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Título da missão')).toHaveValue(RESOLVED_QUEST.title);
+      expect(screen.getByLabelText('Descrição')).toHaveValue(RESOLVED_QUEST.description);
+      expect(screen.getByRole('combobox', { name: 'Dificuldade' })).toHaveValue('high');
+      expect(screen.getByRole('button', { name: 'Salvar alterações' })).toBeEnabled();
+
+      await user.keyboard('{Escape}');
+
+      expect(screen.queryByRole('dialog', { name: 'Editar missão' })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: `Editar missão: ${OPEN_QUEST.title}` }));
+
+      expect(screen.getByLabelText('Título da missão')).toHaveValue(OPEN_QUEST.title);
+      expect(screen.getByLabelText('Descrição')).toHaveValue(OPEN_QUEST.description);
+      expect(screen.getByRole('combobox', { name: 'Dificuldade' })).toHaveValue('normal');
+      expect(updateQuestMock).not.toHaveBeenCalled();
+      expect(refetch).not.toHaveBeenCalled();
+    });
+
+    it('saves quest changes, closes the modal and refetches the board', async () => {
+      const user = userEvent.setup();
+      const input = {
+        title: 'Patrulhar a floresta',
+        description: 'Proteja os viajantes',
+        difficulty: 'easy' as const,
+      };
+      let resolveUpdate: (updated: Quest) => void = () => {};
+      useListQuestsMock.mockReturnValue({
+        quests: [OPEN_QUEST, RESOLVED_QUEST],
+        isLoading: false,
+        error: null,
+        refetch,
+      });
+      updateQuestMock.mockReturnValueOnce(new Promise(resolve => (resolveUpdate = resolve)));
+
+      render(<QuestBoardPage />);
+
+      await user.click(screen.getByRole('button', { name: `Editar missão: ${RESOLVED_QUEST.title}` }));
+      await user.clear(screen.getByLabelText('Título da missão'));
+      await user.type(screen.getByLabelText('Título da missão'), `  ${input.title}  `);
+      await user.clear(screen.getByLabelText('Descrição'));
+      await user.type(screen.getByLabelText('Descrição'), `  ${input.description}  `);
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Dificuldade' }), input.difficulty);
+
+      const submitButton = screen.getByRole('button', { name: 'Salvar alterações' });
+      await user.click(submitButton);
+
+      expect(submitButton).toBeDisabled();
+      expect(screen.getByRole('dialog', { name: 'Editar missão' })).toBeInTheDocument();
+      expect(updateQuestMock).toHaveBeenCalledTimes(1);
+      expect(updateQuestMock).toHaveBeenCalledWith(RESOLVED_QUEST.id, input);
+      expect(refetch).not.toHaveBeenCalled();
+
+      await user.click(submitButton);
+
+      expect(updateQuestMock).toHaveBeenCalledTimes(1);
+
+      await act(async () => resolveUpdate({ ...RESOLVED_QUEST, ...input, xpReward: 10 }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Editar missão' })).not.toBeInTheDocument();
+      });
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(createQuest).not.toHaveBeenCalled();
+    });
+
+    it('shows an alert and keeps the edit modal open when saving fails', async () => {
+      const user = userEvent.setup();
+      const title = 'Missão revisada';
+      updateQuestMock.mockRejectedValueOnce(new ApiError('Não foi possível salvar as alterações'));
+
+      render(<QuestBoardPage />);
+
+      await user.click(screen.getByRole('button', { name: `Editar missão: ${OPEN_QUEST.title}` }));
+      await user.clear(screen.getByLabelText('Título da missão'));
+      await user.type(screen.getByLabelText('Título da missão'), title);
+      await user.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível salvar as alterações');
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(screen.getByRole('dialog', { name: 'Editar missão' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Título da missão')).toHaveValue(title);
+      expect(screen.getByLabelText('Descrição')).toHaveValue(OPEN_QUEST.description);
+      expect(screen.getByRole('combobox', { name: 'Dificuldade' })).toHaveValue('normal');
+      expect(screen.getByRole('button', { name: 'Salvar alterações' })).toBeEnabled();
+      expect(updateQuestMock).toHaveBeenCalledTimes(1);
+      expect(updateQuestMock).toHaveBeenCalledWith(OPEN_QUEST.id, {
+        title,
+        description: OPEN_QUEST.description,
+        difficulty: OPEN_QUEST.difficulty,
+      });
+      expect(refetch).not.toHaveBeenCalled();
+      expect(createQuest).not.toHaveBeenCalled();
+    });
   });
 
   it.each(STATUS_TRANSITIONS)(

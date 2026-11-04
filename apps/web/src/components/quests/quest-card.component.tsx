@@ -7,17 +7,27 @@ interface QuestCardProps {
   quest: Quest;
   columnStatus: QuestStatus;
   onAdvance: (quest: Quest) => void;
+  onEdit: (quest: Quest) => void;
   isAdvanceDisabled: boolean;
 }
 
 export function QuestCard(props: QuestCardProps) {
-  const { quest, columnStatus, onAdvance, isAdvanceDisabled } = props;
+  const { quest, columnStatus, onAdvance, onEdit, isAdvanceDisabled } = props;
   const advanceLabel = ADVANCE_LABEL[columnStatus];
   const classes = style({ columnStatus });
 
   return (
     <article className={classes.card()}>
-      <h3 className={classes.title()}>{quest.title}</h3>
+      <div className={classes.header()}>
+        <h3 className={classes.title()}>{quest.title}</h3>
+        <button
+          type="button"
+          aria-label={`Editar missão: ${quest.title}`}
+          onClick={() => onEdit(quest)}
+          className={classes.editButton()}>
+          Editar
+        </button>
+      </div>
       <p className={classes.description()}>{quest.description}</p>
       <div className={classes.tags()}>
         <span className={classes.difficulty()}>{QUEST_DIFFICULTY_LABEL[quest.difficulty]}</span>
