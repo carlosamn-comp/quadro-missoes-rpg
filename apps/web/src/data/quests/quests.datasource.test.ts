@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createQuest, listQuests } from './quests.datasource';
+import { createQuest, listQuests, updateQuest } from './quests.datasource';
 
 const QUEST_RESPONSE = {
   id: 'q_1',
@@ -91,5 +91,54 @@ describe('createQuest', () => {
       }),
     );
     expect(result).toEqual(QUEST_RESPONSE);
+  });
+});
+
+describe('updateQuest', () => {
+  it.each(['in_progress', 'resolved'] as const)(
+    'PATCHes status %s as JSON and returns the parsed quest',
+    async status => {
+      const questResponse = { ...QUEST_RESPONSE, status };
+      mockFetchOnce(questResponse);
+
+      const result = await updateQuest(QUEST_RESPONSE.id, { status });
+
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringMatching(/\/api\/v1\/quests\/q_1$/),
+        expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ status }) }),
+      );
+      expect(result).toEqual(questResponse);
+    },
+  );
+
+  it('sends only the supplied editable fields without adding a status or defaults', async () => {
+    const input = { title: 'Novo desafio', difficulty: 'high' as const };
+    const questResponse = { ...QUEST_RESPONSE, ...input, xpReward: 50 };
+    mockFetchOnce(questResponse);
+
+    const result = await updateQuest(QUEST_RESPONSE.id, input);
+
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/v1\/quests\/q_1$/),
+      expect.objectContaining({ method: 'PATCH', body: JSON.stringify(input) }),
+    );
+    expect(result).toEqual(questResponse);
+  });
+
+  it('throws when the response does not match the Quest schema', async () => {
+    mockFetchOnce({ ...QUEST_RESPONSE, status: 'not-a-real-status' });
+
+    await expect(updateQuest(QUEST_RESPONSE.id, { status: 'in_progress' })).rejects.toThrow();
+  });
+
+  it('propagates the API error instead of returning a quest', async () => {
+    const response = {
+      ok: false,
+      status: 404,
+      json: async () => ({ errors: [{ code: 'QST_01', message: 'Missão não encontrada' }] }),
+    } as Response;
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+
+    await expect(updateQuest(QUEST_RESPONSE.id, { status: 'in_progress' })).rejects.toThrow('Missão não encontrada');
   });
 });
