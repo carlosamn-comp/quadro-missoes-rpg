@@ -1,8 +1,9 @@
 import { ApiError } from '@core/http/http-client';
+import { updateQuest } from '@data/quests/quests.datasource';
 import type { Quest } from '@domain/model/quest.model';
 import { useCreateQuest } from '@domain/quests/use-create-quest.use-case';
 import { useListQuests } from '@domain/quests/use-list-quests.use-case';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import QuestBoardPage from './quest-board.page';
@@ -15,8 +16,13 @@ vi.mock('@domain/quests/use-create-quest.use-case', () => ({
   useCreateQuest: vi.fn(),
 }));
 
+vi.mock('@data/quests/quests.datasource', () => ({
+  updateQuest: vi.fn(),
+}));
+
 const useListQuestsMock = vi.mocked(useListQuests);
 const useCreateQuestMock = vi.mocked(useCreateQuest);
+const updateQuestMock = vi.mocked(updateQuest);
 
 const OPEN_QUEST: Quest = {
   id: 'q_1',
@@ -28,12 +34,18 @@ const OPEN_QUEST: Quest = {
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 
+const STATUS_TRANSITIONS = [
+  { status: 'open', label: 'Aceitar missão', nextStatus: 'in_progress', nextColumn: 'Em Jornada' },
+  { status: 'in_progress', label: 'Selar a vitória', nextStatus: 'resolved', nextColumn: 'Lendas Concluídas' },
+] as const;
+
 const refetch = vi.fn();
 const createQuest = vi.fn();
 
 beforeEach(() => {
   refetch.mockReset();
   createQuest.mockReset();
+  updateQuestMock.mockReset();
   useListQuestsMock.mockReturnValue({ quests: [OPEN_QUEST], isLoading: false, error: null, refetch });
   useCreateQuestMock.mockReturnValue({ createQuest, isLoading: false, error: null });
 });
@@ -79,15 +91,102 @@ describe('QuestBoardPage', () => {
     expect(screen.getByRole('heading', { name: 'Pergaminhos Novos' })).toBeInTheDocument();
   });
 
-  it('moves a quest to the next column when advanced, without calling the backend', async () => {
-    const user = userEvent.setup();
-    render(<QuestBoardPage />);
+  it.each(STATUS_TRANSITIONS)(
+    'persists $status as $nextStatus and refetches the board on success',
+    async ({ status, label, nextStatus, nextColumn }) => {
+      const user = userEvent.setup();
+      const quest = { ...OPEN_QUEST, status };
+      const updatedQuest = { ...quest, status: nextStatus };
+      useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
+      updateQuestMock.mockResolvedValueOnce(updatedQuest);
 
-    await user.click(screen.getByRole('button', { name: 'Aceitar missão' }));
+      const { rerender } = render(<QuestBoardPage />);
 
-    expect(screen.getByRole('button', { name: 'Selar a vitória' })).toBeInTheDocument();
-    expect(createQuest).not.toHaveBeenCalled();
-  });
+      await user.click(screen.getByRole('button', { name: label }));
+
+      await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+      expect(updateQuestMock).toHaveBeenCalledTimes(1);
+      expect(updateQuestMock).toHaveBeenCalledWith(quest.id, { status: nextStatus });
+      expect(createQuest).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+
+      useListQuestsMock.mockReturnValue({ quests: [updatedQuest], isLoading: false, error: null, refetch });
+      rerender(<QuestBoardPage />);
+
+      expect(screen.getByText(quest.title).closest('section')).toHaveTextContent(nextColumn);
+    },
+  );
+
+  it.each(STATUS_TRANSITIONS)(
+    'disables "$label" while saving and prevents duplicate updates',
+    async ({ status, label, nextStatus }) => {
+      const user = userEvent.setup();
+      const quest = { ...OPEN_QUEST, status };
+      let resolveUpdate: (updated: Quest) => void = () => {};
+      useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
+      updateQuestMock.mockReturnValueOnce(new Promise(resolve => (resolveUpdate = resolve)));
+
+      render(<QuestBoardPage />);
+
+      await user.click(screen.getByRole('button', { name: label }));
+
+      const button = screen.getByRole('button', { name: label });
+      expect(button).toBeDisabled();
+      expect(updateQuestMock).toHaveBeenCalledTimes(1);
+      expect(refetch).not.toHaveBeenCalled();
+
+      await user.click(button);
+
+      expect(updateQuestMock).toHaveBeenCalledTimes(1);
+
+      await act(async () => resolveUpdate({ ...quest, status: nextStatus }));
+
+      await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    },
+  );
+
+  it.each(STATUS_TRANSITIONS)(
+    'shows an alert and keeps the $status quest in place when saving fails',
+    async ({ status, label, nextStatus }) => {
+      const user = userEvent.setup();
+      const quest = { ...OPEN_QUEST, status };
+      useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
+      updateQuestMock.mockRejectedValueOnce(new ApiError('Não foi possível salvar a missão'));
+
+      render(<QuestBoardPage />);
+
+      await user.click(screen.getByRole('button', { name: label }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível salvar a missão');
+      expect(screen.getByRole('button', { name: label })).toBeEnabled();
+      expect(updateQuestMock).toHaveBeenCalledTimes(1);
+      expect(updateQuestMock).toHaveBeenCalledWith(quest.id, { status: nextStatus });
+      expect(refetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(STATUS_TRANSITIONS)(
+    'disables "$label" while refetching and enables it after the refresh finishes',
+    async ({ status, label }) => {
+      const user = userEvent.setup();
+      const quest = { ...OPEN_QUEST, status };
+      useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: true, error: null, refetch });
+
+      const { rerender } = render(<QuestBoardPage />);
+
+      const button = screen.getByRole('button', { name: label });
+      expect(button).toBeDisabled();
+
+      await user.click(button);
+
+      expect(updateQuestMock).not.toHaveBeenCalled();
+
+      useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
+      rerender(<QuestBoardPage />);
+
+      expect(screen.getByRole('button', { name: label })).toBeEnabled();
+    },
+  );
 
   it.each(['normal', 'high'] as const)('creates a %s quest and refetches the board on success', async difficulty => {
     const user = userEvent.setup();

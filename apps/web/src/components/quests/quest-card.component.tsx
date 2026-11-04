@@ -7,10 +7,11 @@ interface QuestCardProps {
   quest: Quest;
   columnStatus: QuestStatus;
   onAdvance: (quest: Quest) => void;
+  isAdvanceDisabled: boolean;
 }
 
 export function QuestCard(props: QuestCardProps) {
-  const { quest, columnStatus, onAdvance } = props;
+  const { quest, columnStatus, onAdvance, isAdvanceDisabled } = props;
   const advanceLabel = ADVANCE_LABEL[columnStatus];
   const classes = style({ columnStatus });
 
@@ -29,7 +30,11 @@ export function QuestCard(props: QuestCardProps) {
         <span className={classes.meta()}>{formatQuestAge(quest.createdAt)}</span>
       </div>
       {advanceLabel ? (
-        <button type="button" onClick={() => onAdvance(quest)} className={classes.advanceButton()}>
+        <button
+          type="button"
+          onClick={() => onAdvance(quest)}
+          disabled={isAdvanceDisabled}
+          className={classes.advanceButton()}>
           {advanceLabel}
         </button>
       ) : (

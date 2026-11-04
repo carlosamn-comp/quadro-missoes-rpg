@@ -7,9 +7,10 @@ interface QuestColumnProps {
   subtitle: string;
   quests: Quest[];
   onAdvance: (quest: Quest) => void;
+  isAdvanceDisabled: boolean;
 }
 
-export const QuestColumn = ({ status, title, subtitle, quests, onAdvance }: QuestColumnProps) => (
+export const QuestColumn = ({ status, title, subtitle, quests, onAdvance, isAdvanceDisabled }: QuestColumnProps) => (
   <section
     className="border-background-strong flex flex-col rounded-[6px] border"
     style={{ background: 'var(--pergaminho-coluna)' }}>
@@ -36,7 +37,13 @@ export const QuestColumn = ({ status, title, subtitle, quests, onAdvance }: Ques
         </div>
       )}
       {quests.map(quest => (
-        <QuestCard key={quest.id} quest={quest} columnStatus={status} onAdvance={onAdvance} />
+        <QuestCard
+          key={quest.id}
+          quest={quest}
+          columnStatus={status}
+          onAdvance={onAdvance}
+          isAdvanceDisabled={isAdvanceDisabled}
+        />
       ))}
     </div>
   </section>
