@@ -34,8 +34,8 @@ describe('GET /quests/:id', () => {
     checkErrors(response, [QuestErrors.NotFound]);
   });
 
-  it('should give a validation error if the id is not a quest id', async () => {
-    const response = await requestMaker.get({ endpoint: `${API_PREFIX}/quests/not-a-quest`, expectedStatus: 422 });
+  it.each(['not-a-quest', 'q_%00'])('should give a validation error for invalid quest id %s', async id => {
+    const response = await requestMaker.get({ endpoint: `${API_PREFIX}/quests/${id}`, expectedStatus: 422 });
 
     checkErrors(response, [{ code: 'VAL_01', message: invalidDataMessage }]);
   });

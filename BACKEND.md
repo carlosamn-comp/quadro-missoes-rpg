@@ -79,3 +79,6 @@ Clean Architecture, one feature spanning three layers under `apps/rest-server/sr
 The only feature implemented so far. `GET /quests` (optional `status` filter, paginated), `GET /quests/:id`,
 and `POST /quests` (optional `difficulty`: `easy`, `normal`, or `high`; defaults to `normal`) — see
 [`apps/rest-server/src/api/quests/`](apps/rest-server/src/api/quests/).
+
+`PATCH /quests/:id` partially updates `title`, `description`, `difficulty`, and `status`. It returns
+`422` for an empty body or an invalid value, and `404` if the quest does not exist or has been soft-deleted.

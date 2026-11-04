@@ -111,4 +111,40 @@ describe('POST /quests', () => {
       { code: 'VAL_01', message: invalidDataMessage, details: [{ message: ValidationError.requiredString }] },
     ]);
   });
+
+  for (const field of ['title', 'description'] as const) {
+    it.each([
+      ['NUL', 'before\u0000after'],
+      ['an unpaired high surrogate', '\ud800'],
+      ['an unpaired low surrogate', '\udc00'],
+      ['a C0 control', 'before\u0007after'],
+      ['a leading vertical tab', '\u000bValid text'],
+      ['a trailing form feed', 'Valid text\u000c'],
+      ['DEL', 'before\u007fafter'],
+      ['a C1 control', 'before\u0085after'],
+      ['only zero-width spaces', '\u200b'],
+      ['only invisible characters', ' \u200c\u200d\u2060\u202e\ufe0f '],
+    ])(`should reject %s in ${field} without creating a quest`, async (_name, value) => {
+      const body = { title: 'New quest', description: 'Description', [field]: value };
+
+      const response = await requestMaker.post({ endpoint, body, expectedStatus: 422 });
+
+      checkErrors(response, [{ code: 'VAL_01', message: invalidDataMessage }]);
+      expect(await dbClient.query.questTable.findFirst({ where: { id: questId } })).toBeUndefined();
+    });
+  }
+
+  it.each([
+    ['international text and compound emoji', 'Missão 日本語 العربية 👨‍👩‍👧‍👦 🧙‍♀️ é e\u0301'],
+    ['literal markup, punctuation, line breaks and tabs', "<b>O'Brien</b>; -- \\\nSecond\tpart\r\nThird"],
+  ])('should preserve %s when creating a quest', async (_name, text) => {
+    const body = { title: text, description: text };
+
+    const response = await requestMaker.post({ endpoint, body });
+
+    const questDb = (await dbClient.query.questTable.findFirst({ where: { id: questId } }))!;
+    expect(questDb.title).toBe(text);
+    expect(questDb.description).toBe(text);
+    checkQuest(response.data, questDb);
+  });
 });
