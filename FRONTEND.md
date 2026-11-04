@@ -63,12 +63,13 @@ folders, each with its own path alias:
   prefixes), each with its own `.component.tsx` + `.component.style.tsx` + `.stories.tsx`.
 - **`core/http/`** — the REST client (`http-client.ts`, a thin `fetch` wrapper).
 - **`domain/model/`** — shared domain types (`quest.model.ts`).
-- **`domain/quests/`** — use-case hooks (`use-list-quests.use-case.ts`, `use-create-quest.use-case.ts`)
-  that own loading/error state and call the datasource.
-- **`data/quests/`** — the quests datasource (`GET /quests`, `POST /quests`) and the zod schema that
-  validates the response before it's trusted as a `Quest`.
+- **`domain/quests/`** — use-case hooks (`use-list-quests.use-case.ts`, `use-create-quest.use-case.ts`,
+  `use-update-quest.use-case.ts`) that own loading/error state and call the datasource.
+- **`data/quests/`** — the quests datasource (`GET /quests`, `POST /quests`, `PATCH /quests/:id`) and the
+  zod schema that validates the response before it's trusted as a `Quest`.
 - **`components/quests/`** — the actual screen: `quest-board.page.tsx`, `quest-card.component.tsx`,
-  `create-quest-modal.component.tsx`, presentation helpers (status/difficulty labels, column definitions).
+  creation/editing modals, the reusable `quest-form.component.tsx`, and presentation helpers
+  (status/difficulty labels, column definitions).
 
 Path aliases (`@atomic`, `@components`, `@core`, `@data`, `@domain`, `@utils`, `@assets`) are configured in
 `tsconfig.app.json`/`vite.config.ts` — import through them across folders instead of relative paths.
@@ -78,6 +79,70 @@ router (a single screen, rendered directly from `App.tsx`).
 ## Quest board feature
 
 A 3-column kanban board (Pergaminhos Novos / Em Jornada / Lendas Concluídas), one column per real quest
-status, with a modal to create new quests. Moving a quest between columns is
-client-side only — the backend doesn't expose `PATCH /quests/:id` yet (see the root [`README.md`](README.md)
-TODOs). Difficulty is chosen when creating a quest, while the XP reward is calculated by the backend.
+status, with modals to create and edit quests. Both status changes and edits are persisted through
+`PATCH /api/v1/quests/:id`. Difficulty can be chosen at creation and edited later; the XP reward is
+calculated by the backend.
+
+### Changing quest status
+
+The action on each card advances the quest to its next status:
+
+| Current column | Current status | Action | Next status | Destination column |
+| --- | --- | --- | --- | --- |
+| Pergaminhos Novos | `open` | Aceitar missão | `in_progress` | Em Jornada |
+| Em Jornada | `in_progress` | Selar a vitória | `resolved` | Lendas Concluídas |
+
+Resolved quests display "Cantada pelos bardos" instead of an advancement action.
+
+`QuestBoardPage` calls `useUpdateQuest`, which delegates to the datasource's `updateQuest` with only the
+new status. For example, accepting a quest sends:
+
+```json
+{ "status": "in_progress" }
+```
+
+- **While saving or refetching:** advancement buttons are disabled to prevent duplicate updates. The
+  existing columns stay visible during the refresh.
+- **On success:** the board calls `refetch()` and renders the columns from the server's returned
+  statuses. There are no local status overrides or optimistic column moves.
+- **On failure:** the board displays the update error in `role="alert"`, keeps the quest in its current
+  column, and enables the action again so the user can retry.
+
+### Editing a quest
+
+1. Click **Editar** on a card. Its accessible name includes the quest title, for example
+   `Editar missão: Enfrentar o dragão`, so cards can be distinguished by assistive technology.
+2. The board selects that quest and opens `EditQuestModal`. It reuses `QuestForm` with the current title,
+   description, and difficulty as `initialValues` and **Salvar alterações** as the submit label.
+3. Change the fields and submit. The shared form validates required text, focuses the first invalid
+   field, and trims the title and description before submission. The modal calls its own
+   `useUpdateQuest` instance with `updateQuest(id, { title, description, difficulty })`.
+4. While saving, the submit button is disabled to prevent duplicate submissions. On success, the board
+   closes the modal and calls `refetch()` to display the persisted values and backend-calculated XP.
+5. If saving fails, the modal remains open, displays the error in `role="alert"`, preserves the edited
+   fields, and enables submission again. Closing without saving makes no update request; reopening
+   initializes a new edit session from the selected quest's current board data.
+
+The edit payload contains only the three editable form fields, for example:
+
+```json
+{
+  "title": "Patrulhar a floresta",
+  "description": "Proteja os viajantes",
+  "difficulty": "easy"
+}
+```
+
+The modal owns its update loading/error state separately from the board's status-change hook, so edit
+errors appear with the form rather than in the board's status-change alert.
+
+### Flow tests
+
+`apps/web/src/components/quests/quest-board.page.test.tsx` covers both status transitions and editing:
+prefilled fields for the selected quest, successful persistence and refetching, disabled buttons during
+pending requests, duplicate-submission prevention, and errors that preserve the current column or edit
+form. Run these tests from `apps/web/`:
+
+```bash
+bun run test src/components/quests/quest-board.page.test.tsx
+```
