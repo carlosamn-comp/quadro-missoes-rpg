@@ -17,6 +17,8 @@ export interface QuestInput {
   difficulty?: QuestDifficulty;
 }
 
+export type QuestUpdateInput = Partial<Pick<Quest, 'title' | 'description' | 'difficulty' | 'status'>>;
+
 export interface PageInfo {
   limit: number;
   offset: number;
