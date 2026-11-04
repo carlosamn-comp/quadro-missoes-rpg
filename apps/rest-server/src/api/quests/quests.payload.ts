@@ -6,8 +6,20 @@ import type { ListQuestsInput } from '#domain/quests/list-quests.use-case.js';
 
 export const QuestStatusEnum = z.enum(QUEST_STATUSES);
 export const QuestDifficultyEnum = z.enum(QUEST_DIFFICULTIES);
-export const QuestTitle = z.string().trim().min(1).max(200);
-export const QuestDescription = z.string().trim().min(1).max(5000);
+
+const QuestText = z
+  .string()
+  .refine(value => value.isWellFormed(), 'O texto contém caracteres Unicode inválidos.')
+  .refine(value => !/\p{Cc}/u.test(value.replace(/[\t\n\r]/g, '')), 'O texto contém caracteres de controle inválidos.')
+  .trim()
+  .min(1)
+  .refine(
+    value => /[^\s\p{Default_Ignorable_Code_Point}\p{Cf}]/u.test(value),
+    'Informe um texto com conteúdo visível.',
+  );
+
+export const QuestTitle = QuestText.max(200);
+export const QuestDescription = QuestText.max(5000);
 
 export const QuestResponse = z
   .object({
@@ -28,7 +40,10 @@ export const QuestRequest = z.object({
 }) satisfies ZodType<QuestInput>;
 
 export const QuestParams = z.object({
-  id: z.string().startsWith('q_'),
+  id: z
+    .string()
+    .startsWith('q_')
+    .refine(value => value.isWellFormed() && !value.includes('\u0000'), 'O identificador da missão é inválido.'),
 });
 
 export const QuestsQuery = PageRequest.safeExtend({
