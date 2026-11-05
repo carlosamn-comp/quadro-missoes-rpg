@@ -164,9 +164,11 @@ errors appear with the form rather than in the board's status-change alert.
    `response.json()` behavior.
 4. While removing, the confirm and cancel buttons are disabled, duplicate submissions are prevented,
    and close/Escape attempts keep the modal open until the request finishes.
-5. On success, the board closes the modal and calls `refetch()`. The card disappears when the refreshed
-   list arrives, and the HUD derives its progress from the remaining quests. The backend keeps the
-   database row with `deletedAt` set; the quest is hidden rather than physically erased.
+5. On success, the board records the removed ID locally, closes the modal, and calls `refetch()`. The
+   card and its actions disappear immediately, and the HUD derives progress from the remaining quests
+   before the read completes. Confirmed removals stay hidden through failed or stale refreshes, while
+   unrelated cards remain interactive. The backend keeps the database row with `deletedAt` set; the
+   quest is hidden rather than physically erased.
 
 If removal fails, the modal stays open and shows the error in `role="alert"`. The quest and player
 progress remain unchanged, and confirmation becomes available for another attempt. The hook preserves
@@ -199,10 +201,10 @@ the `progress: PlayerProgress` prop. Progress is derived during rendering rather
 separate state. Resolving a quest immediately updates XP and level; a failed PATCH rolls both back
 along with the card. The subsequent refetch confirms the server state without reloading the page.
 Editing a resolved quest's difficulty also recalculates progress from the refreshed API rewards.
-Removing a resolved quest reduces total XP once the refreshed list excludes it, and can lower the
-player's level:
+Removing a resolved quest reduces total XP as soon as the DELETE succeeds, without waiting for the
+refreshed list, and can lower the player's level:
 
-| Total XP before | Removed quest reward | Total XP after | HUD after refetch |
+| Total XP before | Removed quest reward | Total XP after | HUD after DELETE |
 | --- | --- | --- | --- |
 | 75 | 50 | 25 | Nível 1 · 25 / 100 XP |
 | 125 | 50 | 75 | Nível 1 · 75 / 100 XP |
@@ -225,8 +227,9 @@ adopting confirmed server data, keeping unrelated cards interactive, and retryin
 without undoing a successful PATCH. Editing tests cover prefilled fields, persistence, duplicate
 submission prevention, and errors preserving the form. Removal tests cover cancellation through
 Cancel/Escape/close, an open confirmation during a pending request, retry after failure, card
-disappearance after refetch, the 75-to-25 and 125-to-75 XP cases, and unchanged XP when removing
-unresolved quests or when deletion fails.
+disappearance before refetch, continued interaction with unrelated cards, failed and stale refreshes,
+the immediate 75-to-25 and 125-to-75 XP cases, and unchanged XP when removing unresolved quests or when
+deletion fails. Removing the last card keeps the empty columns visible while the list refreshes.
 
 `use-advance-quest.use-case.test.tsx` checks same-render duplicate protection, independent per-ID
 updates, preserving refreshed fields during rollback, retaining locks until the PATCH settles, and

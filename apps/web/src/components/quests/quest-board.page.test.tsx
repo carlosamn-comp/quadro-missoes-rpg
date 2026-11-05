@@ -273,7 +273,12 @@ describe('QuestBoardPage', () => {
 
       await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
       expect(screen.queryByRole('dialog', { name: 'Remover missão' })).not.toBeInTheDocument();
-      expect(screen.getByText(OPEN_QUEST.title)).toBeInTheDocument();
+      expect(screen.queryByText(OPEN_QUEST.title)).not.toBeInTheDocument();
+
+      useListQuestsMock.mockReturnValue({ quests: [OPEN_QUEST], isLoading: true, error: null, refetch });
+      rerender(<QuestBoardPage />);
+      expect(screen.getByRole('heading', { name: 'Pergaminhos Novos' })).toBeInTheDocument();
+      expect(screen.queryByText(OPEN_QUEST.title)).not.toBeInTheDocument();
 
       useListQuestsMock.mockReturnValue({ quests: [], isLoading: false, error: null, refetch });
       rerender(<QuestBoardPage />);
@@ -283,11 +288,66 @@ describe('QuestBoardPage', () => {
       expect(createQuest).not.toHaveBeenCalled();
     });
 
+    it.each(['success', 'failure'] as const)(
+      'keeps a removed quest hidden and other cards interactive through a refresh %s',
+      async outcome => {
+        const user = userEvent.setup();
+        const quest: Quest = { ...OPEN_QUEST, status: 'in_progress' };
+        const otherQuest = { ...OPEN_QUEST, id: 'other', title: 'Missão disponível' };
+        const quests = [quest, otherQuest, RESOLVED_QUEST];
+        const refresh = deferred<boolean>();
+        refetch.mockReturnValueOnce(refresh.promise);
+        deleteQuestMock.mockResolvedValueOnce(quest);
+        updateQuestMock.mockReturnValueOnce(new Promise(() => {}));
+        useListQuestsMock.mockReturnValue({ quests, isLoading: false, error: null, refetch });
+        const { rerender } = render(<QuestBoardPage />);
+
+        await user.click(screen.getByRole('button', { name: `Remover missão: ${quest.title}` }));
+        await user.click(screen.getByRole('button', { name: 'Remover missão' }));
+
+        expect(refetch).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText(quest.title)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Selar a vitória' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: `Editar missão: ${quest.title}` })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: `Remover missão: ${quest.title}` })).not.toBeInTheDocument();
+        expect(screen.getByText('50 / 100 XP')).toBeInTheDocument();
+        expect(updateQuestMock).not.toHaveBeenCalled();
+
+        useListQuestsMock.mockReturnValue({ quests, isLoading: true, error: null, refetch });
+        rerender(<QuestBoardPage />);
+        await user.click(getCard(otherQuest).getByRole('button', { name: 'Aceitar missão' }));
+
+        expect(updateQuestMock).toHaveBeenCalledTimes(1);
+        expect(updateQuestMock).toHaveBeenCalledWith(otherQuest.id, { status: 'in_progress' });
+        expect(screen.getByText('50 / 100 XP')).toBeInTheDocument();
+
+        // Even a stale successful response must not bring a confirmed deletion back.
+        useListQuestsMock.mockReturnValue({
+          quests: [...quests],
+          isLoading: false,
+          error: outcome === 'failure' ? new ApiError('Falha ao carregar as missões') : null,
+          refetch,
+        });
+        rerender(<QuestBoardPage />);
+        await act(async () => refresh.resolve(outcome === 'success'));
+
+        expect(screen.queryByText(quest.title)).not.toBeInTheDocument();
+        expect(screen.getByText('50 / 100 XP')).toBeInTheDocument();
+        expect(updateQuestMock).toHaveBeenCalledTimes(1);
+        if (outcome === 'failure') {
+          expect(screen.getByRole('alert')).toHaveTextContent('Falha ao carregar as missões');
+          await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+          expect(refetch).toHaveBeenCalledTimes(2);
+          expect(deleteQuestMock).toHaveBeenCalledTimes(1);
+        }
+      },
+    );
+
     it.each([
       { totalXp: 75, initialLevel: 1, initialLevelXp: 75, remainingLevelXp: 25 },
       { totalXp: 125, initialLevel: 2, initialLevelXp: 25, remainingLevelXp: 75 },
     ])(
-      'recalculates player XP and level after deleting a resolved quest from $totalXp total XP',
+      'recalculates player XP and level immediately after deleting a resolved quest from $totalXp total XP',
       async ({ totalXp, initialLevel, initialLevelXp, remainingLevelXp }) => {
         const user = userEvent.setup();
         const remainingQuests: Quest[] = [
@@ -315,6 +375,9 @@ describe('QuestBoardPage', () => {
         expect(deleteQuestMock).toHaveBeenCalledTimes(1);
         expect(deleteQuestMock).toHaveBeenCalledWith(RESOLVED_QUEST.id);
         expect(screen.queryByRole('dialog', { name: 'Remover missão' })).not.toBeInTheDocument();
+        expect(screen.queryByText(RESOLVED_QUEST.title)).not.toBeInTheDocument();
+        expect(screen.getByText('Recruta da Guilda Taqtile · Nível 1')).toBeInTheDocument();
+        expect(screen.getByText(`${remainingLevelXp} / 100 XP`)).toBeInTheDocument();
 
         useListQuestsMock.mockReturnValue({ quests: remainingQuests, isLoading: false, error: null, refetch });
         rerender(<QuestBoardPage />);

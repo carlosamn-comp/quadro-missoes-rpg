@@ -19,12 +19,23 @@ import { NEXT_STATUS, QUEST_STATUS_COLUMNS } from './quest-presentation';
 const QuestBoardPage = () => {
   const { quests: serverQuests, isLoading, error, refetch } = useListQuests();
   const { createQuest, isLoading: isCreating, error: createError } = useCreateQuest();
-  const { quests, advanceQuest, pendingQuestIds, error: updateError } = useAdvanceQuest(serverQuests, refetch);
+  const {
+    quests: advancedQuests,
+    advanceQuest,
+    pendingQuestIds,
+    error: updateError,
+  } = useAdvanceQuest(serverQuests, refetch);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [questToEdit, setQuestToEdit] = useState<Quest | null>(null);
   const [questToDelete, setQuestToDelete] = useState<Quest | null>(null);
+  const [removedQuestIds, setRemovedQuestIds] = useState(new Set<string>());
+  // Confirmed deletions stay hidden even if the next read fails or returns an older list.
+  const quests = useMemo(
+    () => advancedQuests.filter(quest => !removedQuestIds.has(quest.id)),
+    [advancedQuests, removedQuestIds],
+  );
   // Only the first load replaces the board with a spinner; refetches keep the current columns on screen.
-  const isInitialLoading = isLoading && quests.length === 0;
+  const isInitialLoading = isLoading && serverQuests.length === 0;
   const progress = calculatePlayerProgress(quests);
 
   const handleAdvance = async (quest: Quest) => {
@@ -60,6 +71,12 @@ const QuestBoardPage = () => {
   };
 
   const handleDeleteSuccess = () => {
+    if (!questToDelete) {
+      return;
+    }
+
+    const removedId = questToDelete.id;
+    setRemovedQuestIds(current => new Set(current).add(removedId));
     setQuestToDelete(null);
     refetch();
   };
@@ -95,7 +112,7 @@ const QuestBoardPage = () => {
         </Col>
       )}
 
-      {!isInitialLoading && (!error || quests.length > 0) && (
+      {!isInitialLoading && (!error || serverQuests.length > 0) && (
         <Col sm={12}>
           <div className="grid grid-cols-3 items-start gap-[18px]">
             {columns.map(column => (
