@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read Bun version
+        id: bun-version
+        run: |
+          echo "version=$(jq -r '.engines.bun' package.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ steps.bun-version.outputs.version }}
+
+      - name: Start databases
+        run: docker compose up -d --wait
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Configure environment
+        run: |
+          cp .env.sample .env
+          cp apps/rest-server/.env.sample apps/rest-server/.env
+          cp apps/web/.env.sample apps/web/.env
+
+      - name: Migrate test database
+        run: bun run migrate:test
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test
+        run: bun run test
