@@ -8,11 +8,12 @@ interface QuestCardProps {
   columnStatus: QuestStatus;
   onAdvance: (quest: Quest) => void;
   onEdit: (quest: Quest) => void;
+  onRemove: (quest: Quest) => void;
   isAdvanceDisabled: boolean;
 }
 
 export function QuestCard(props: QuestCardProps) {
-  const { quest, columnStatus, onAdvance, onEdit, isAdvanceDisabled } = props;
+  const { quest, columnStatus, onAdvance, onEdit, onRemove, isAdvanceDisabled } = props;
   const advanceLabel = ADVANCE_LABEL[columnStatus];
   const classes = style({ columnStatus });
 
@@ -20,13 +21,22 @@ export function QuestCard(props: QuestCardProps) {
     <article className={classes.card()}>
       <div className={classes.header()}>
         <h3 className={classes.title()}>{quest.title}</h3>
-        <button
-          type="button"
-          aria-label={`Editar missão: ${quest.title}`}
-          onClick={() => onEdit(quest)}
-          className={classes.editButton()}>
-          Editar
-        </button>
+        <div className={classes.actions()}>
+          <button
+            type="button"
+            aria-label={`Editar missão: ${quest.title}`}
+            onClick={() => onEdit(quest)}
+            className={classes.editButton()}>
+            Editar
+          </button>
+          <button
+            type="button"
+            aria-label={`Remover missão: ${quest.title}`}
+            onClick={() => onRemove(quest)}
+            className={classes.removeButton()}>
+            Remover
+          </button>
+        </div>
       </div>
       <p className={classes.description()}>{quest.description}</p>
       <div className={classes.tags()}>

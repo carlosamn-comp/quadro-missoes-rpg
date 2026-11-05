@@ -72,7 +72,9 @@ Clean Architecture, one feature spanning three layers under `apps/rest-server/sr
 - **`domain/`** — use cases and business rules, plus pure models in `domain/model/` (application)
 - **`data/`** — Drizzle datasources, one file per entity (data)
 
-`api/` and `data/` never import from each other — both depend on `domain/`, never the other way around.
+Controllers call domain use cases, which currently import and call datasources directly. Datasources
+map database entities to domain data; `api/` and `data/` never import from each other. XP rules remain
+in `domain/`.
 
 ## Quests feature
 
@@ -82,3 +84,45 @@ and `POST /quests` (optional `difficulty`: `easy`, `normal`, or `high`; defaults
 
 `PATCH /quests/:id` partially updates `title`, `description`, `difficulty`, and `status`. It returns
 `422` for an empty body or an invalid value, and `404` if the quest does not exist or has been soft-deleted.
+
+### Removing a quest (bonus)
+
+`DELETE /api/v1/quests/:id` removes a quest from the board using soft deletion. It accepts no request
+body and uses the same `QuestParams` validation and public `QuestResponse` schema as GET/PATCH.
+
+| Status | Response | Condition |
+| --- | --- | --- |
+| `200` | The removed quest as JSON, including `xpReward` and `createdAt` | An active quest was removed |
+| `404` | `QST_01`: `Missão não encontrada.` | The ID does not exist or the quest was already removed |
+| `422` | `VAL_01`: the standard validation error | The ID fails `QuestParams` validation |
+
+The response deliberately uses **200 with a JSON body**: the web app's `apiRequest` calls
+`response.json()` for successful responses, so an empty 204 response would break the existing client.
+`deletedAt` is internal persistence data and is not added to the public quest response.
+
+The request follows the same layers as PATCH:
+
+1. `api/quests/quests.controller.ts` validates the ID and calls `DeleteQuestUseCase.exec(id)`.
+2. `domain/quests/delete-quest.use-case.ts` calls `QuestsDbDatasource.softDeleteById(id)`, throws
+   `NotFoundError` with `QuestErrors.NotFound` when no active row was updated, and derives the
+   response XP with `withXpReward`.
+3. `data/quests/quests.db.datasource.ts` performs a single `UPDATE ... RETURNING`, setting `deletedAt`
+   only where the external ID matches and `deletedAt IS NULL`. The existing `updatedAt` update hook
+   also advances that timestamp; the row and its quest fields remain stored.
+
+Existing queries exclude removed quests from list results, total counts, and status-filtered
+pagination. GET by ID and PATCH return 404 after removal. A second DELETE also returns 404 without
+changing the timestamps saved by the first deletion.
+
+### Removal tests
+
+`apps/rest-server/src/api/quests/quests-id.delete.test.ts` covers removal in all three statuses,
+the 200 JSON response, retained database rows, and preservation of other quests. It also checks
+list/count/filter/pagination exclusion, 404 on subsequent GET/PATCH, missing and already removed IDs,
+repeat deletion without timestamp changes, and invalid-ID validation.
+
+Run the focused tests from the repository root with the test database running and migrated:
+
+```bash
+bunx nx test @repo/rest-server src/api/quests/quests-id.delete.test.ts
+```
