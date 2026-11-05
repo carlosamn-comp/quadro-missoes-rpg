@@ -64,13 +64,13 @@ folders, each with its own path alias:
 - **`core/http/`** — the REST client (`http-client.ts`, a thin `fetch` wrapper).
 - **`domain/model/`** — shared domain types (`quest.model.ts`).
 - **`domain/quests/`** — use-case hooks (`use-list-quests.use-case.ts`, `use-create-quest.use-case.ts`,
-  `use-update-quest.use-case.ts`) that own loading/error state and call the datasource, plus the pure
-  `calculate-player-progress.ts` function and its `PlayerProgress` type.
-- **`data/quests/`** — the quests datasource (`GET /quests`, `POST /quests`, `PATCH /quests/:id`) and the
-  zod schema that validates the response before it's trusted as a `Quest`.
+  `use-update-quest.use-case.ts`, `use-delete-quest.use-case.ts`) that own loading/error state and call
+  the datasource, plus the pure `calculate-player-progress.ts` function and its `PlayerProgress` type.
+- **`data/quests/`** — the quests datasource (`GET /quests`, `POST /quests`, `PATCH /quests/:id`,
+  `DELETE /quests/:id`) and the zod schema that validates the response before it's trusted as a `Quest`.
 - **`components/quests/`** — the actual screen: `quest-board.page.tsx`, `quest-card.component.tsx`,
-  `quest-player-hud.component.tsx`, creation/editing modals, the reusable `quest-form.component.tsx`,
-  and presentation helpers (status/difficulty labels, column definitions).
+  `quest-player-hud.component.tsx`, creation/editing/removal modals, the reusable
+  `quest-form.component.tsx`, and presentation helpers (status/difficulty labels, column definitions).
 
 Path aliases (`@atomic`, `@components`, `@core`, `@data`, `@domain`, `@utils`, `@assets`) are configured in
 `tsconfig.app.json`/`vite.config.ts` — import through them across folders instead of relative paths.
@@ -80,10 +80,10 @@ router (a single screen, rendered directly from `App.tsx`).
 ## Quest board feature
 
 A 3-column kanban board (Pergaminhos Novos / Em Jornada / Lendas Concluídas), one column per real quest
-status, with modals to create and edit quests. Both status changes and edits are persisted through
-`PATCH /api/v1/quests/:id`. Difficulty can be chosen at creation and edited later; the XP reward is
-calculated by the backend. The player HUD shows the level and XP earned from resolved quests and
-updates when the board receives refreshed quest data.
+status, with modals to create, edit, and confirm removal of quests. Both status changes and edits are
+persisted through `PATCH /api/v1/quests/:id`; removal uses `DELETE /api/v1/quests/:id`. Difficulty can be
+chosen at creation and edited later; the XP reward is calculated by the backend. The player HUD shows
+the level and XP earned from resolved quests and updates when the board receives refreshed quest data.
 
 ### Changing quest status
 
@@ -138,6 +138,28 @@ The edit payload contains only the three editable form fields, for example:
 The modal owns its update loading/error state separately from the board's status-change hook, so edit
 errors appear with the form rather than in the board's status-change alert.
 
+### Removing a quest (bonus)
+
+1. Click **Remover** on a card in any column. Its accessible name includes the quest title, for example
+   `Remover missão: Enfrentar o dragão`. The callback travels through `QuestColumn` to `QuestBoardPage`.
+2. The board selects the quest and opens `DeleteQuestModal`, titled **Remover missão**, showing the
+   selected quest's title. **Cancelar**, the close button, or Escape dismisses the confirmation without
+   a request before removal starts.
+3. Confirm with **Remover missão**. The modal owns a `useDeleteQuest` instance and calls
+   `deleteQuest(id)`. The datasource sends DELETE without a request body and validates the returned
+   quest with `questSchema`. The API returns **200 with JSON**, matching the existing HTTP client's
+   `response.json()` behavior.
+4. While removing, the confirm and cancel buttons are disabled, duplicate submissions are prevented,
+   and close/Escape attempts keep the modal open until the request finishes.
+5. On success, the board closes the modal and calls `refetch()`. The card disappears when the refreshed
+   list arrives, and the HUD derives its progress from the remaining quests. The backend keeps the
+   database row with `deletedAt` set; the quest is hidden rather than physically erased.
+
+If removal fails, the modal stays open and shows the error in `role="alert"`. The quest and player
+progress remain unchanged, and confirmation becomes available for another attempt. The hook preserves
+API errors, including `QST_01` for a quest already removed elsewhere, and clears the previous error
+when retrying. Closing and reopening the modal starts a new removal session.
+
 ### Player progress
 
 `apps/web/src/domain/quests/calculate-player-progress.ts` exports the pure
@@ -162,7 +184,16 @@ errors appear with the form rather than in the board's status-change alert.
 pages, and passes it to `QuestPlayerHud` through the `progress: PlayerProgress` prop. Progress is
 derived during rendering rather than stored in separate state. Resolving a quest triggers a refetch;
 when it completes, the HUD updates without reloading the page. Editing a resolved quest's difficulty
-also recalculates progress from the refreshed API rewards.
+also recalculates progress from the refreshed API rewards. Removing a resolved quest reduces total
+XP once the refreshed list excludes it, and can lower the player's level:
+
+| Total XP before | Removed quest reward | Total XP after | HUD after refetch |
+| --- | --- | --- | --- |
+| 75 | 50 | 25 | Nível 1 · 25 / 100 XP |
+| 125 | 50 | 75 | Nível 1 · 75 / 100 XP |
+
+Removing an open or in-progress quest does not change XP because only resolved quests contribute.
+Cancellation or a failed DELETE also leaves progress unchanged.
 
 For 125 total XP, the HUD shows **Nível 2** and **25 / 100 XP**. Its `progressbar` has
 `aria-valuemin={0}`, `aria-valuemax={100}`, and `aria-valuenow={25}`, and the fill is `25%` wide. At an
@@ -171,19 +202,29 @@ continues to reflect the currently loaded quests until the updated data arrives.
 
 ### Flow tests
 
-`apps/web/src/components/quests/quest-board.page.test.tsx` covers status transitions, editing, and
-player progress: prefilled fields for the selected quest, successful persistence and refetching,
+`apps/web/src/components/quests/quest-board.page.test.tsx` covers status transitions, editing, removal,
+and player progress: prefilled fields for the selected quest, successful persistence and refetching,
 disabled buttons during pending requests, duplicate-submission prevention, and errors that preserve
-the current column or edit form. It also checks progress from loaded resolved quests and the XP/level
-update after resolving a quest and refetching without remounting the board.
+the current column, edit form, or removal confirmation. It also checks progress from loaded resolved
+quests and XP/level updates after resolving or removing a quest and refetching without remounting the
+board. Removal tests cover cancellation through Cancel/Escape/close, an open confirmation during a
+pending request, retry after failure, card disappearance after refetch, the 75-to-25 and 125-to-75 XP
+cases, and unchanged XP when removing unresolved quests or when deletion fails.
 
 `calculate-player-progress.test.ts` covers the level boundaries above, sums multiple resolved quests,
 ignores unresolved quests, and checks that API rewards are used without mutating the input.
 `quest-player-hud.component.test.tsx` checks the displayed level and XP, ARIA values, and percentage
-width, including a new level with an empty bar. Run these tests from `apps/web/`:
+width, including a new level with an empty bar.
+
+`use-delete-quest.use-case.test.tsx` checks forwarding the ID, the returned quest, loading state,
+preservation of API errors, generic errors, and clearing an error when retrying.
+`quests.datasource.test.ts` includes DELETE method/path checks, no request body, JSON response
+validation, and propagation of a 404 API error. Run these tests from `apps/web/`:
 
 ```bash
 bun run test src/components/quests/quest-board.page.test.tsx
 bun run test src/domain/quests/calculate-player-progress.test.ts
 bun run test src/components/quests/quest-player-hud.component.test.tsx
+bun run test src/domain/quests/use-delete-quest.use-case.test.tsx
+bun run test src/data/quests/quests.datasource.test.ts
 ```
