@@ -80,6 +80,13 @@ function getCard(quest: Quest) {
   return within(screen.getByRole('heading', { name: quest.title }).closest('article')!);
 }
 
+function getColumnQuestTitles(title: string) {
+  const column = screen.getByRole('heading', { name: title }).closest('section')!;
+  return within(column)
+    .getAllByRole('article')
+    .map(card => within(card).getByRole('heading', { level: 3 }).textContent);
+}
+
 beforeEach(() => {
   refetch.mockReset();
   refetch.mockImplementation(() => new Promise(() => {}));
@@ -129,6 +136,149 @@ describe('QuestBoardPage', () => {
 
     expect(screen.getByText(OPEN_QUEST.title)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Pergaminhos Novos' })).toBeInTheDocument();
+  });
+
+  describe('quest sorting', () => {
+    const columns = [
+      { status: 'open', title: 'Pergaminhos Novos' },
+      { status: 'in_progress', title: 'Em Jornada' },
+      { status: 'resolved', title: 'Lendas Concluídas' },
+    ] as const;
+    const rewards = [
+      { difficulty: 'high', xpReward: 50, createdAt: '2026-01-04T00:00:00.000Z' },
+      { difficulty: 'normal', xpReward: 25, createdAt: '2026-01-03T00:00:00.000Z' },
+      { difficulty: 'easy', xpReward: 10, createdAt: '2026-01-02T00:00:00.000Z' },
+      { difficulty: 'high', xpReward: 50, createdAt: '2026-01-01T00:00:00.000Z' },
+    ] as const;
+    const quests: Quest[] = columns.flatMap(column =>
+      rewards.map((reward, index) => ({
+        ...OPEN_QUEST,
+        ...reward,
+        id: `${column.status}_${index}`,
+        title: `${column.title}: missão ${index + 1}`,
+        status: column.status,
+      })),
+    );
+
+    it('defaults to the current order with an accessible keyboard-focusable sort control', async () => {
+      const user = userEvent.setup();
+      render(<QuestBoardPage />);
+
+      expect(screen.queryByRole('combobox', { name: 'Ordenar por' })).toBeInTheDocument();
+      const select = screen.getByLabelText('Ordenar por');
+      expect(select).toHaveDisplayValue('Mais recentes');
+      expect(
+        within(select)
+          .getAllByRole('option')
+          .map(option => option.textContent),
+      ).toEqual(['Mais recentes', 'XP crescente', 'XP decrescente']);
+
+      await user.tab();
+      await user.tab();
+
+      expect(select).toHaveFocus();
+      expect(getColumnQuestTitles('Pergaminhos Novos')).toEqual([OPEN_QUEST.title]);
+    });
+
+    it.each([
+      { label: 'XP crescente', expectedIndices: [2, 1, 0, 3] },
+      { label: 'XP decrescente', expectedIndices: [0, 3, 1, 2] },
+    ])(
+      'sorts each column by $label and restores the current order without changing progress',
+      async ({ label, expectedIndices }) => {
+        const user = userEvent.setup();
+        useListQuestsMock.mockReturnValue({ quests, isLoading: false, error: null, refetch });
+        render(<QuestBoardPage />);
+        const select = screen.getByRole('combobox', { name: 'Ordenar por' });
+
+        for (const column of columns) {
+          expect(getColumnQuestTitles(column.title)).toEqual(
+            quests.filter(quest => quest.status === column.status).map(quest => quest.title),
+          );
+        }
+        expect(screen.getByText('Aventureiro da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+        expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '35');
+
+        await user.selectOptions(select, label);
+
+        for (const column of columns) {
+          const columnQuests = quests.filter(quest => quest.status === column.status);
+          expect(getColumnQuestTitles(column.title)).toEqual(expectedIndices.map(index => columnQuests[index].title));
+        }
+        expect(screen.getByText('Aventureiro da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+        expect(screen.getByText('35 / 100 XP')).toBeInTheDocument();
+        expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '35');
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+        await user.selectOptions(select, 'Mais recentes');
+
+        for (const column of columns) {
+          expect(getColumnQuestTitles(column.title)).toEqual(
+            quests.filter(quest => quest.status === column.status).map(quest => quest.title),
+          );
+        }
+        expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '35');
+        expect(refetch).not.toHaveBeenCalled();
+        expect(updateQuestMock).not.toHaveBeenCalled();
+      },
+    );
+
+    it('keeps the selected order and re-sorts new and edited quests after a refresh', async () => {
+      const user = userEvent.setup();
+      useListQuestsMock.mockReturnValue({ quests, isLoading: false, error: null, refetch });
+      const { rerender } = render(<QuestBoardPage />);
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Ordenar por' }), 'XP crescente');
+      const newQuest: Quest = { ...OPEN_QUEST, id: 'new', title: 'Nova missão', difficulty: 'easy', xpReward: 10 };
+      const updatedQuest: Quest = { ...quests[2], difficulty: 'high', xpReward: 50 };
+
+      useListQuestsMock.mockReturnValue({
+        quests: [newQuest, ...quests.map(quest => (quest.id === updatedQuest.id ? updatedQuest : quest))],
+        isLoading: false,
+        error: null,
+        refetch,
+      });
+      rerender(<QuestBoardPage />);
+
+      expect(screen.getByRole('combobox', { name: 'Ordenar por' })).toHaveDisplayValue('XP crescente');
+      expect(getColumnQuestTitles('Pergaminhos Novos')).toEqual([
+        newQuest.title,
+        quests[1].title,
+        quests[0].title,
+        updatedQuest.title,
+        quests[3].title,
+      ]);
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '35');
+    });
+
+    it('places an optimistically advanced quest in sorted order in its destination column', async () => {
+      const user = userEvent.setup();
+      const movingQuest: Quest = {
+        ...OPEN_QUEST,
+        id: 'moving',
+        title: 'Missão em avanço',
+        status: 'in_progress',
+        createdAt: '2026-01-06T00:00:00.000Z',
+      };
+      useListQuestsMock.mockReturnValue({ quests: [...quests, movingQuest], isLoading: false, error: null, refetch });
+      updateQuestMock.mockReturnValueOnce(new Promise(() => {}));
+      render(<QuestBoardPage />);
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Ordenar por' }), 'XP decrescente');
+
+      await user.click(getCard(movingQuest).getByRole('button', { name: 'Selar a vitória' }));
+
+      const resolvedQuests = quests.filter(quest => quest.status === 'resolved');
+      expect(getColumnQuestTitles('Lendas Concluídas')).toEqual([
+        resolvedQuests[0].title,
+        resolvedQuests[3].title,
+        movingQuest.title,
+        resolvedQuests[1].title,
+        resolvedQuests[2].title,
+      ]);
+      expect(getColumnQuestTitles('Em Jornada')).not.toContain(movingQuest.title);
+      expect(updateQuestMock).toHaveBeenCalledWith(movingQuest.id, { status: 'resolved' });
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '60');
+      expect(refetch).not.toHaveBeenCalled();
+    });
   });
 
   describe('player progress', () => {
