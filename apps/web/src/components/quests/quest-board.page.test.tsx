@@ -101,6 +101,67 @@ describe('QuestBoardPage', () => {
     expect(screen.getByRole('heading', { name: 'Pergaminhos Novos' })).toBeInTheDocument();
   });
 
+  describe('player progress', () => {
+    it('shows the progress earned from loaded resolved quests', () => {
+      useListQuestsMock.mockReturnValue({
+        quests: [
+          OPEN_QUEST,
+          { ...OPEN_QUEST, id: 'in_progress', status: 'in_progress' },
+          RESOLVED_QUEST,
+          { ...RESOLVED_QUEST, id: 'resolved_2' },
+          { ...OPEN_QUEST, id: 'resolved_3', status: 'resolved' },
+        ],
+        isLoading: false,
+        error: null,
+        refetch,
+      });
+
+      render(<QuestBoardPage />);
+
+      expect(screen.getByText('Recruta da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+      expect(screen.getByText('25 / 100 XP')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+    });
+
+    it('updates XP and level after resolving a quest and refetching without remounting the board', async () => {
+      const user = userEvent.setup();
+      const completedQuest: Quest = { ...OPEN_QUEST, id: 'completed', status: 'resolved' };
+      const quest: Quest = { ...RESOLVED_QUEST, id: 'in_progress', status: 'in_progress' };
+      const updatedQuest: Quest = { ...quest, status: 'resolved' };
+      useListQuestsMock.mockReturnValue({
+        quests: [RESOLVED_QUEST, completedQuest, quest],
+        isLoading: false,
+        error: null,
+        refetch,
+      });
+      updateQuestMock.mockResolvedValueOnce(updatedQuest);
+
+      const { rerender } = render(<QuestBoardPage />);
+
+      expect(screen.getByText('Recruta da Guilda Taqtile · Nível 1')).toBeInTheDocument();
+      expect(screen.getByText('75 / 100 XP')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Selar a vitória' }));
+
+      await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+      expect(updateQuestMock).toHaveBeenCalledWith(quest.id, { status: 'resolved' });
+
+      useListQuestsMock.mockReturnValue({
+        quests: [RESOLVED_QUEST, completedQuest, updatedQuest],
+        isLoading: false,
+        error: null,
+        refetch,
+      });
+      rerender(<QuestBoardPage />);
+
+      expect(screen.getByText('Recruta da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+      expect(screen.getByText('25 / 100 XP')).toBeInTheDocument();
+      const progressbar = screen.getByRole('progressbar');
+      expect(progressbar).toHaveAttribute('aria-valuenow', '25');
+      expect(progressbar.firstElementChild).toHaveStyle({ width: '25%' });
+    });
+  });
+
   describe('quest editing', () => {
     it('opens the selected quest for editing with its current values', async () => {
       const user = userEvent.setup();

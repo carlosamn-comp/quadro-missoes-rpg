@@ -1,4 +1,10 @@
-export const QuestPlayerHud = () => (
+import type { PlayerProgress } from '@domain/quests/calculate-player-progress';
+
+interface QuestPlayerHudProps {
+  progress: PlayerProgress;
+}
+
+export const QuestPlayerHud = ({ progress }: QuestPlayerHudProps) => (
   <div
     className="flex flex-wrap items-center gap-x-[28px] gap-y-[20px] rounded-[6px] border px-[22px] py-[16px]"
     style={{
@@ -22,7 +28,7 @@ export const QuestPlayerHud = () => (
           Recruta
         </div>
         <div className="text-[15px] italic" style={{ color: 'var(--ficha-apoio)' }}>
-          Recruta da Guilda Taqtile · Nível 1
+          Recruta da Guilda Taqtile · Nível {progress.level}
         </div>
       </div>
     </div>
@@ -31,7 +37,7 @@ export const QuestPlayerHud = () => (
       <div className="flex justify-between text-[15px]" style={{ color: 'var(--ficha-xp-rotulo)' }}>
         <span>Experiência</span>
         <span className="font-secondary text-[13px]" style={{ color: 'var(--color-primary-soft)' }}>
-          0 / 100 XP
+          {progress.levelXp} / 100 XP
         </span>
       </div>
       <div
@@ -40,10 +46,10 @@ export const QuestPlayerHud = () => (
         aria-label="Experiência até o próximo nível"
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={0}
+        aria-valuenow={progress.levelXp}
         className="h-[12px] overflow-hidden rounded-[6px] border"
         style={{ background: 'var(--ficha-xp-trilho)', borderColor: 'var(--ficha-borda)' }}>
-        <div className="h-full" style={{ width: '0%', background: 'var(--color-primary-medium)' }} />
+        <div className="h-full" style={{ width: `${progress.levelXp}%`, background: 'var(--color-primary-medium)' }} />
       </div>
     </div>
   </div>

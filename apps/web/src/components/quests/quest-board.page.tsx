@@ -3,6 +3,7 @@ import { Body } from '@atomic/atm.typography';
 import { LoadingCentered } from '@atomic/mol.loading';
 import { Col, Grid } from '@atomic/obj.grid';
 import type { Quest, QuestInput } from '@domain/model/quest.model';
+import { calculatePlayerProgress } from '@domain/quests/calculate-player-progress';
 import { useCreateQuest } from '@domain/quests/use-create-quest.use-case';
 import { useListQuests } from '@domain/quests/use-list-quests.use-case';
 import { useUpdateQuest } from '@domain/quests/use-update-quest.use-case';
@@ -23,6 +24,7 @@ const QuestBoardPage = () => {
   // Only the first load replaces the board with a spinner; refetches keep the current columns on screen.
   const isInitialLoading = isLoading && quests.length === 0;
   const isAdvanceDisabled = isUpdating || isLoading;
+  const progress = calculatePlayerProgress(quests);
 
   const handleAdvance = async (quest: Quest) => {
     const next = NEXT_STATUS[quest.status];
@@ -66,7 +68,7 @@ const QuestBoardPage = () => {
       </Col>
 
       <Col sm={12} className="mb-lg">
-        <QuestPlayerHud />
+        <QuestPlayerHud progress={progress} />
       </Col>
 
       {isInitialLoading && (
