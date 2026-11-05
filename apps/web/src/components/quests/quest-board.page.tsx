@@ -6,6 +6,7 @@ import type { Quest, QuestInput } from '@domain/model/quest.model';
 import { calculatePlayerProgress } from '@domain/quests/calculate-player-progress';
 import { useAdvanceQuest } from '@domain/quests/use-advance-quest.use-case';
 import { useCreateQuest } from '@domain/quests/use-create-quest.use-case';
+import { useLevelUp } from '@domain/quests/use-level-up';
 import { useListQuests } from '@domain/quests/use-list-quests.use-case';
 import { useMemo, useState } from 'react';
 import { CreateQuestModal } from './create-quest-modal.component';
@@ -37,6 +38,7 @@ const QuestBoardPage = () => {
   // Only the first load replaces the board with a spinner; refetches keep the current columns on screen.
   const isInitialLoading = isLoading && serverQuests.length === 0;
   const progress = calculatePlayerProgress(quests);
+  const celebrationMessage = useLevelUp(progress.level, !isLoading && !error);
 
   const handleAdvance = async (quest: Quest) => {
     const next = NEXT_STATUS[quest.status];
@@ -88,7 +90,7 @@ const QuestBoardPage = () => {
       </Col>
 
       <Col sm={12} className="mb-lg">
-        <QuestPlayerHud progress={progress} />
+        <QuestPlayerHud progress={progress} celebrationMessage={celebrationMessage} />
       </Col>
 
       {isInitialLoading && (

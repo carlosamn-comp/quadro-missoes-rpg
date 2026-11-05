@@ -132,6 +132,37 @@ describe('QuestBoardPage', () => {
   });
 
   describe('player progress', () => {
+    it.each(['success', 'retry'] as const)('does not celebrate the first successful quest load after %s', outcome => {
+      useListQuestsMock.mockReturnValue({ quests: [], isLoading: true, error: null, refetch });
+      const { rerender } = render(<QuestBoardPage />);
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+      if (outcome === 'retry') {
+        useListQuestsMock.mockReturnValue({
+          quests: [],
+          isLoading: false,
+          error: new ApiError('Falha ao carregar as missões'),
+          refetch,
+        });
+        rerender(<QuestBoardPage />);
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+        useListQuestsMock.mockReturnValue({ quests: [], isLoading: true, error: null, refetch });
+        rerender(<QuestBoardPage />);
+      }
+
+      useListQuestsMock.mockReturnValue({
+        quests: [RESOLVED_QUEST, { ...RESOLVED_QUEST, id: 'resolved_2' }],
+        isLoading: false,
+        error: null,
+        refetch,
+      });
+      rerender(<QuestBoardPage />);
+
+      expect(screen.getByText('Aventureiro da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
     it('shows the progress earned from loaded resolved quests', () => {
       useListQuestsMock.mockReturnValue({
         quests: [
@@ -148,9 +179,10 @@ describe('QuestBoardPage', () => {
 
       render(<QuestBoardPage />);
 
-      expect(screen.getByText('Recruta da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+      expect(screen.getByText('Aventureiro da Guilda Taqtile · Nível 2')).toBeInTheDocument();
       expect(screen.getByText('25 / 100 XP')).toBeInTheDocument();
       expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
     });
 
     it.each(['success', 'failure'] as const)(
@@ -178,12 +210,14 @@ describe('QuestBoardPage', () => {
 
         expect(screen.getByText('Recruta da Guilda Taqtile · Nível 1')).toBeInTheDocument();
         expect(screen.getByText('75 / 100 XP')).toBeInTheDocument();
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
 
         await user.click(screen.getByRole('button', { name: 'Selar a vitória' }));
 
         expect(updateQuestMock).toHaveBeenCalledWith(quest.id, { status: 'resolved' });
         expect(refetch).not.toHaveBeenCalled();
-        expect(screen.getByText('Recruta da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+        expect(screen.getByText('Aventureiro da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Subiu para o nível 2: Aventureiro!');
         expect(screen.getByText('25 / 100 XP')).toBeInTheDocument();
         const progressbar = screen.getByRole('progressbar');
         expect(progressbar).toHaveAttribute('aria-valuenow', '25');
@@ -198,6 +232,7 @@ describe('QuestBoardPage', () => {
           expect(screen.getByText('75 / 100 XP')).toBeInTheDocument();
           expect(progressbar).toHaveAttribute('aria-valuenow', '75');
           expect(progressbar.firstElementChild).toHaveStyle({ width: '75%' });
+          expect(screen.getByRole('status')).toBeEmptyDOMElement();
           expect(refetch).not.toHaveBeenCalled();
           return;
         }
@@ -214,7 +249,7 @@ describe('QuestBoardPage', () => {
         });
         rerender(<QuestBoardPage />);
 
-        expect(screen.getByText('Recruta da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+        expect(screen.getByText('Aventureiro da Guilda Taqtile · Nível 2')).toBeInTheDocument();
         expect(screen.getByText('25 / 100 XP')).toBeInTheDocument();
         expect(progressbar).toHaveAttribute('aria-valuenow', '25');
         expect(progressbar.firstElementChild).toHaveStyle({ width: '25%' });
@@ -344,11 +379,11 @@ describe('QuestBoardPage', () => {
     );
 
     it.each([
-      { totalXp: 75, initialLevel: 1, initialLevelXp: 75, remainingLevelXp: 25 },
-      { totalXp: 125, initialLevel: 2, initialLevelXp: 25, remainingLevelXp: 75 },
+      { totalXp: 75, initialLevel: 1, initialTitle: 'Recruta', initialLevelXp: 75, remainingLevelXp: 25 },
+      { totalXp: 125, initialLevel: 2, initialTitle: 'Aventureiro', initialLevelXp: 25, remainingLevelXp: 75 },
     ])(
       'recalculates player XP and level immediately after deleting a resolved quest from $totalXp total XP',
-      async ({ totalXp, initialLevel, initialLevelXp, remainingLevelXp }) => {
+      async ({ totalXp, initialLevel, initialTitle, initialLevelXp, remainingLevelXp }) => {
         const user = userEvent.setup();
         const remainingQuests: Quest[] = [
           { ...OPEN_QUEST, id: 'remaining', title: 'Missão mantida', status: 'resolved' },
@@ -365,7 +400,7 @@ describe('QuestBoardPage', () => {
         deleteQuestMock.mockResolvedValueOnce(RESOLVED_QUEST);
         const { rerender } = render(<QuestBoardPage />);
 
-        expect(screen.getByText(`Recruta da Guilda Taqtile · Nível ${initialLevel}`)).toBeInTheDocument();
+        expect(screen.getByText(`${initialTitle} da Guilda Taqtile · Nível ${initialLevel}`)).toBeInTheDocument();
         expect(screen.getByText(`${initialLevelXp} / 100 XP`)).toBeInTheDocument();
 
         await user.click(screen.getByRole('button', { name: `Remover missão: ${RESOLVED_QUEST.title}` }));
@@ -378,6 +413,7 @@ describe('QuestBoardPage', () => {
         expect(screen.queryByText(RESOLVED_QUEST.title)).not.toBeInTheDocument();
         expect(screen.getByText('Recruta da Guilda Taqtile · Nível 1')).toBeInTheDocument();
         expect(screen.getByText(`${remainingLevelXp} / 100 XP`)).toBeInTheDocument();
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
 
         useListQuestsMock.mockReturnValue({ quests: remainingQuests, isLoading: false, error: null, refetch });
         rerender(<QuestBoardPage />);
