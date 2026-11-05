@@ -1,12 +1,22 @@
+import { style as buttonStyle } from '@atomic/atm.button/button.component.style';
 import { InputLabel } from '@atomic/atm.typography';
+import type { QuestDifficulty } from '@domain/model/quest.model';
 import type { QuestSortOrder } from '@domain/quests/sort-quests';
+import { QUEST_DIFFICULTY_LABEL } from './quest-presentation';
 
 interface QuestBoardToolbarProps {
   sortOrder: QuestSortOrder;
   onSortOrderChange: (order: QuestSortOrder) => void;
+  selectedDifficulties: readonly QuestDifficulty[];
+  onDifficultyToggle: (difficulty: QuestDifficulty) => void;
 }
 
-export function QuestBoardToolbar({ sortOrder, onSortOrderChange }: QuestBoardToolbarProps) {
+export function QuestBoardToolbar({
+  sortOrder,
+  onSortOrderChange,
+  selectedDifficulties,
+  onDifficultyToggle,
+}: QuestBoardToolbarProps) {
   return (
     <div className="mb-md flex flex-wrap items-end gap-md">
       <div className="flex w-full flex-col gap-xs sm:w-auto">
@@ -21,6 +31,25 @@ export function QuestBoardToolbar({ sortOrder, onSortOrderChange }: QuestBoardTo
           <option value="xp-desc">XP decrescente</option>
         </select>
       </div>
+      <fieldset className="min-w-0">
+        <legend className="text-neutral-xstrong mb-xs text-sm font-medium">Dificuldade</legend>
+        <div className="flex flex-wrap gap-xs">
+          {Object.entries(QUEST_DIFFICULTY_LABEL).map(([value, label]) => {
+            const difficulty = value as QuestDifficulty;
+            const isSelected = selectedDifficulties.includes(difficulty);
+            return (
+              <button
+                key={difficulty}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => onDifficultyToggle(difficulty)}
+                className={buttonStyle({ variant: 'secondary', outlined: !isSelected })}>
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
     </div>
   );
 }

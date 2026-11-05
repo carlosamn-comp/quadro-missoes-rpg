@@ -2,8 +2,9 @@ import { Button } from '@atomic/atm.button';
 import { Body } from '@atomic/atm.typography';
 import { LoadingCentered } from '@atomic/mol.loading';
 import { Col, Grid } from '@atomic/obj.grid';
-import type { Quest, QuestInput } from '@domain/model/quest.model';
+import type { Quest, QuestDifficulty, QuestInput } from '@domain/model/quest.model';
 import { calculatePlayerProgress } from '@domain/quests/calculate-player-progress';
+import { filterQuestsByDifficulty } from '@domain/quests/filter-quests-by-difficulty';
 import { type QuestSortOrder, sortQuests } from '@domain/quests/sort-quests';
 import { useAdvanceQuest } from '@domain/quests/use-advance-quest.use-case';
 import { useCreateQuest } from '@domain/quests/use-create-quest.use-case';
@@ -33,6 +34,7 @@ const QuestBoardPage = () => {
   const [questToDelete, setQuestToDelete] = useState<Quest | null>(null);
   const [removedQuestIds, setRemovedQuestIds] = useState(new Set<string>());
   const [sortOrder, setSortOrder] = useState<QuestSortOrder>('recent');
+  const [selectedDifficulties, setSelectedDifficulties] = useState<QuestDifficulty[]>(['easy', 'normal', 'high']);
   // Confirmed deletions stay hidden even if the next read fails or returns an older list.
   const quests = useMemo(
     () => advancedQuests.filter(quest => !removedQuestIds.has(quest.id)),
@@ -43,6 +45,12 @@ const QuestBoardPage = () => {
   const progress = calculatePlayerProgress(quests);
   const celebrationMessage = useLevelUp(progress.level, !isLoading && !error);
 
+  const handleDifficultyToggle = (difficulty: QuestDifficulty) => {
+    setSelectedDifficulties(current =>
+      current.includes(difficulty) ? current.filter(value => value !== difficulty) : [...current, difficulty],
+    );
+  };
+
   const handleAdvance = async (quest: Quest) => {
     const next = NEXT_STATUS[quest.status];
     if (!next) {
@@ -52,17 +60,16 @@ const QuestBoardPage = () => {
     await advanceQuest(quest.id, next);
   };
 
-  const columns = useMemo(
-    () =>
-      QUEST_STATUS_COLUMNS.map(column => ({
-        ...column,
-        quests: sortQuests(
-          quests.filter(quest => quest.status === column.status),
-          sortOrder,
-        ),
-      })),
-    [quests, sortOrder],
-  );
+  const columns = useMemo(() => {
+    const visibleQuests = filterQuestsByDifficulty(quests, selectedDifficulties);
+    return QUEST_STATUS_COLUMNS.map(column => ({
+      ...column,
+      quests: sortQuests(
+        visibleQuests.filter(quest => quest.status === column.status),
+        sortOrder,
+      ),
+    }));
+  }, [quests, selectedDifficulties, sortOrder]);
 
   const handleCreateQuest = async (input: QuestInput) => {
     const created = await createQuest(input);
@@ -122,7 +129,12 @@ const QuestBoardPage = () => {
 
       {!isInitialLoading && (!error || serverQuests.length > 0) && (
         <Col sm={12}>
-          <QuestBoardToolbar sortOrder={sortOrder} onSortOrderChange={setSortOrder} />
+          <QuestBoardToolbar
+            sortOrder={sortOrder}
+            onSortOrderChange={setSortOrder}
+            selectedDifficulties={selectedDifficulties}
+            onDifficultyToggle={handleDifficultyToggle}
+          />
           <div className="grid grid-cols-3 items-start gap-[18px]">
             {columns.map(column => (
               <QuestColumn

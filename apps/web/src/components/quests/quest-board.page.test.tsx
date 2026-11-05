@@ -281,6 +281,197 @@ describe('QuestBoardPage', () => {
     });
   });
 
+  describe('difficulty filtering', () => {
+    const columns = [
+      { status: 'open', title: 'Pergaminhos Novos' },
+      { status: 'in_progress', title: 'Em Jornada' },
+      { status: 'resolved', title: 'Lendas Concluídas' },
+    ] as const;
+    const rewards = [
+      { difficulty: 'high', xpReward: 50, createdAt: '2026-01-04T00:00:00.000Z' },
+      { difficulty: 'normal', xpReward: 25, createdAt: '2026-01-03T00:00:00.000Z' },
+      { difficulty: 'easy', xpReward: 10, createdAt: '2026-01-02T00:00:00.000Z' },
+      { difficulty: 'high', xpReward: 50, createdAt: '2026-01-01T00:00:00.000Z' },
+    ] as const;
+    const quests: Quest[] = columns.flatMap(column =>
+      rewards.map((reward, index) => ({
+        ...OPEN_QUEST,
+        ...reward,
+        id: `filter_${column.status}_${index}`,
+        title: `${column.title}: filtro ${index + 1}`,
+        status: column.status,
+      })),
+    );
+
+    beforeEach(() => {
+      useListQuestsMock.mockReturnValue({ quests, isLoading: false, error: null, refetch });
+    });
+
+    it('selects all difficulties by default and toggles a labeled button with the keyboard', async () => {
+      const user = userEvent.setup();
+      render(<QuestBoardPage />);
+      const group = within(screen.getByRole('group', { name: 'Dificuldade' }));
+      const buttons = group.getAllByRole('button');
+
+      expect(buttons.map(button => button.textContent)).toEqual(['Fácil', 'Normal', 'Difícil']);
+      for (const button of buttons) {
+        expect(button).toHaveAttribute('aria-pressed', 'true');
+        expect(button).toHaveAttribute('type', 'button');
+      }
+      for (const column of columns) {
+        expect(getColumnQuestTitles(column.title)).toEqual(
+          quests.filter(quest => quest.status === column.status).map(quest => quest.title),
+        );
+      }
+
+      await user.tab();
+      await user.tab();
+      await user.tab();
+      const easyButton = group.getByRole('button', { name: 'Fácil' });
+      expect(easyButton).toHaveFocus();
+
+      await user.keyboard(' ');
+      expect(easyButton).toHaveAttribute('aria-pressed', 'false');
+      await user.keyboard('{Enter}');
+      expect(easyButton).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('filters quests by one difficulty in every column', async () => {
+      const user = userEvent.setup();
+      render(<QuestBoardPage />);
+
+      await user.click(screen.getByRole('button', { name: 'Normal' }));
+      await user.click(screen.getByRole('button', { name: 'Difícil' }));
+
+      expect(screen.getByRole('button', { name: 'Fácil' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('button', { name: 'Difícil' })).toHaveAttribute('aria-pressed', 'false');
+      for (const column of columns) {
+        const easyQuest = quests.find(quest => quest.status === column.status && quest.difficulty === 'easy')!;
+        expect(getColumnQuestTitles(column.title)).toEqual([easyQuest.title]);
+      }
+    });
+
+    it('combines two selected difficulties and restores all quests when re-enabled', async () => {
+      const user = userEvent.setup();
+      render(<QuestBoardPage />);
+      const highButton = screen.getByRole('button', { name: 'Difícil' });
+
+      await user.click(highButton);
+
+      for (const column of columns) {
+        expect(getColumnQuestTitles(column.title)).toEqual(
+          quests
+            .filter(quest => quest.status === column.status && quest.difficulty !== 'high')
+            .map(quest => quest.title),
+        );
+      }
+
+      await user.click(highButton);
+
+      for (const column of columns) {
+        expect(getColumnQuestTitles(column.title)).toEqual(
+          quests.filter(quest => quest.status === column.status).map(quest => quest.title),
+        );
+      }
+    });
+
+    it('keeps player XP and level unchanged when filtering without making requests', async () => {
+      const user = userEvent.setup();
+      render(<QuestBoardPage />);
+      expect(screen.getByText('Aventureiro da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+      expect(screen.getByText('35 / 100 XP')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Difícil' }));
+      await user.click(screen.getByRole('button', { name: 'Normal' }));
+
+      expect(getColumnQuestTitles('Lendas Concluídas')).toEqual([quests[10].title]);
+      expect(screen.getByText('Aventureiro da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+      expect(screen.getByText('35 / 100 XP')).toBeInTheDocument();
+      const progressbar = screen.getByRole('progressbar');
+      expect(progressbar).toHaveAttribute('aria-valuenow', '35');
+      expect(progressbar.firstElementChild).toHaveStyle({ width: '35%' });
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      expect(refetch).not.toHaveBeenCalled();
+      expect(updateQuestMock).not.toHaveBeenCalled();
+      expect(deleteQuestMock).not.toHaveBeenCalled();
+      expect(createQuest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { label: 'XP crescente', filteredIndices: [2, 0, 3], allIndices: [2, 1, 0, 3] },
+      { label: 'XP decrescente', filteredIndices: [0, 3, 2], allIndices: [0, 3, 1, 2] },
+    ])('combines difficulty filtering with $label sorting', async ({ label, filteredIndices, allIndices }) => {
+      const user = userEvent.setup();
+      render(<QuestBoardPage />);
+      const normalButton = screen.getByRole('button', { name: 'Normal' });
+
+      await user.click(normalButton);
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Ordenar por' }), label);
+
+      for (const column of columns) {
+        const columnQuests = quests.filter(quest => quest.status === column.status);
+        expect(getColumnQuestTitles(column.title)).toEqual(filteredIndices.map(index => columnQuests[index].title));
+      }
+
+      await user.click(normalButton);
+
+      expect(screen.getByRole('combobox', { name: 'Ordenar por' })).toHaveDisplayValue(label);
+      for (const column of columns) {
+        const columnQuests = quests.filter(quest => quest.status === column.status);
+        expect(getColumnQuestTitles(column.title)).toEqual(allIndices.map(index => columnQuests[index].title));
+      }
+      expect(refetch).not.toHaveBeenCalled();
+    });
+
+    it('keeps all columns visible with empty messages when no difficulty is selected', async () => {
+      const user = userEvent.setup();
+      render(<QuestBoardPage />);
+
+      for (const label of ['Fácil', 'Normal', 'Difícil']) {
+        await user.click(screen.getByRole('button', { name: label }));
+      }
+
+      for (const column of columns) {
+        const section = screen.getByRole('heading', { name: column.title }).closest('section')!;
+        expect(within(section).queryAllByRole('article')).toHaveLength(0);
+        expect(within(section).getByText('Nenhum pergaminho aqui.')).toBeInTheDocument();
+        expect(within(section).getByText('0')).toBeInTheDocument();
+      }
+      for (const button of within(screen.getByRole('group', { name: 'Dificuldade' })).getAllByRole('button')) {
+        expect(button).toHaveAttribute('aria-pressed', 'false');
+      }
+      expect(screen.getByText('35 / 100 XP')).toBeInTheDocument();
+      expect(screen.getByText('Aventureiro da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+    });
+
+    it('keeps the selected difficulties and sorting when new and edited quests are refreshed', async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<QuestBoardPage />);
+      await user.click(screen.getByRole('button', { name: 'Normal' }));
+      await user.click(screen.getByRole('button', { name: 'Difícil' }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Ordenar por' }), 'XP decrescente');
+      const updatedQuest: Quest = { ...quests[1], difficulty: 'easy', xpReward: 10 };
+      const newQuest: Quest = { ...OPEN_QUEST, id: 'new', title: 'Nova missão', difficulty: 'high', xpReward: 50 };
+
+      useListQuestsMock.mockReturnValue({
+        quests: [newQuest, ...quests.map(quest => (quest.id === updatedQuest.id ? updatedQuest : quest))],
+        isLoading: false,
+        error: null,
+        refetch,
+      });
+      rerender(<QuestBoardPage />);
+
+      expect(screen.getByRole('button', { name: 'Fácil' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('button', { name: 'Difícil' })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('combobox', { name: 'Ordenar por' })).toHaveDisplayValue('XP decrescente');
+      expect(getColumnQuestTitles('Pergaminhos Novos')).toEqual([updatedQuest.title, quests[2].title]);
+      expect(screen.queryByRole('heading', { name: newQuest.title })).not.toBeInTheDocument();
+      expect(refetch).not.toHaveBeenCalled();
+    });
+  });
+
   describe('player progress', () => {
     it.each(['success', 'retry'] as const)('does not celebrate the first successful quest load after %s', outcome => {
       useListQuestsMock.mockReturnValue({ quests: [], isLoading: true, error: null, refetch });
