@@ -1,0 +1,16 @@
+@media (prefers-reduced-motion: no-preference) {
+  .quest-player-hud-level-up {
+    animation: quest-player-hud-level-up 600ms ease-out;
+  }
+}
+
+@keyframes quest-player-hud-level-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
