@@ -3,7 +3,7 @@ import { deleteQuest, updateQuest } from '@data/quests/quests.datasource';
 import type { Quest } from '@domain/model/quest.model';
 import { useCreateQuest } from '@domain/quests/use-create-quest.use-case';
 import { useListQuests } from '@domain/quests/use-list-quests.use-case';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import QuestBoardPage from './quest-board.page';
@@ -47,12 +47,38 @@ const RESOLVED_QUEST: Quest = {
 };
 
 const STATUS_TRANSITIONS = [
-  { status: 'open', label: 'Aceitar missão', nextStatus: 'in_progress', nextColumn: 'Em Jornada' },
-  { status: 'in_progress', label: 'Selar a vitória', nextStatus: 'resolved', nextColumn: 'Lendas Concluídas' },
+  {
+    status: 'open',
+    column: 'Pergaminhos Novos',
+    label: 'Aceitar missão',
+    nextStatus: 'in_progress',
+    nextColumn: 'Em Jornada',
+  },
+  {
+    status: 'in_progress',
+    column: 'Em Jornada',
+    label: 'Selar a vitória',
+    nextStatus: 'resolved',
+    nextColumn: 'Lendas Concluídas',
+  },
 ] as const;
 
 const refetch = vi.fn();
 const createQuest = vi.fn();
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
+function getCard(quest: Quest) {
+  return within(screen.getByRole('heading', { name: quest.title }).closest('article')!);
+}
 
 beforeEach(() => {
   refetch.mockReset();
@@ -126,43 +152,73 @@ describe('QuestBoardPage', () => {
       expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
     });
 
-    it('updates XP and level after resolving a quest and refetching without remounting the board', async () => {
-      const user = userEvent.setup();
-      const completedQuest: Quest = { ...OPEN_QUEST, id: 'completed', status: 'resolved' };
-      const quest: Quest = { ...RESOLVED_QUEST, id: 'in_progress', status: 'in_progress' };
-      const updatedQuest: Quest = { ...quest, status: 'resolved' };
-      useListQuestsMock.mockReturnValue({
-        quests: [RESOLVED_QUEST, completedQuest, quest],
-        isLoading: false,
-        error: null,
-        refetch,
-      });
-      updateQuestMock.mockResolvedValueOnce(updatedQuest);
+    it.each(['success', 'failure'] as const)(
+      'updates XP and level before the server responds with %s',
+      async outcome => {
+        const user = userEvent.setup();
+        const completedQuest: Quest = { ...OPEN_QUEST, id: 'completed', status: 'resolved' };
+        const quest: Quest = {
+          ...RESOLVED_QUEST,
+          id: 'in_progress',
+          title: 'Conquistar a montanha',
+          status: 'in_progress',
+        };
+        const updatedQuest: Quest = { ...quest, status: 'resolved' };
+        useListQuestsMock.mockReturnValue({
+          quests: [RESOLVED_QUEST, completedQuest, quest],
+          isLoading: false,
+          error: null,
+          refetch,
+        });
+        const request = deferred<Quest>();
+        updateQuestMock.mockReturnValueOnce(request.promise);
 
-      const { rerender } = render(<QuestBoardPage />);
+        const { rerender } = render(<QuestBoardPage />);
 
-      expect(screen.getByText('Recruta da Guilda Taqtile · Nível 1')).toBeInTheDocument();
-      expect(screen.getByText('75 / 100 XP')).toBeInTheDocument();
+        expect(screen.getByText('Recruta da Guilda Taqtile · Nível 1')).toBeInTheDocument();
+        expect(screen.getByText('75 / 100 XP')).toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: 'Selar a vitória' }));
+        await user.click(screen.getByRole('button', { name: 'Selar a vitória' }));
 
-      await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
-      expect(updateQuestMock).toHaveBeenCalledWith(quest.id, { status: 'resolved' });
+        expect(updateQuestMock).toHaveBeenCalledWith(quest.id, { status: 'resolved' });
+        expect(refetch).not.toHaveBeenCalled();
+        expect(screen.getByText('Recruta da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+        expect(screen.getByText('25 / 100 XP')).toBeInTheDocument();
+        const progressbar = screen.getByRole('progressbar');
+        expect(progressbar).toHaveAttribute('aria-valuenow', '25');
+        expect(progressbar.firstElementChild).toHaveStyle({ width: '25%' });
 
-      useListQuestsMock.mockReturnValue({
-        quests: [RESOLVED_QUEST, completedQuest, updatedQuest],
-        isLoading: false,
-        error: null,
-        refetch,
-      });
-      rerender(<QuestBoardPage />);
+        if (outcome === 'failure') {
+          await act(async () => request.reject(new ApiError('Não foi possível salvar a missão')));
 
-      expect(screen.getByText('Recruta da Guilda Taqtile · Nível 2')).toBeInTheDocument();
-      expect(screen.getByText('25 / 100 XP')).toBeInTheDocument();
-      const progressbar = screen.getByRole('progressbar');
-      expect(progressbar).toHaveAttribute('aria-valuenow', '25');
-      expect(progressbar.firstElementChild).toHaveStyle({ width: '25%' });
-    });
+          expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível salvar a missão');
+          expect(screen.getByText(quest.title).closest('section')).toHaveTextContent('Em Jornada');
+          expect(screen.getByText('Recruta da Guilda Taqtile · Nível 1')).toBeInTheDocument();
+          expect(screen.getByText('75 / 100 XP')).toBeInTheDocument();
+          expect(progressbar).toHaveAttribute('aria-valuenow', '75');
+          expect(progressbar.firstElementChild).toHaveStyle({ width: '75%' });
+          expect(refetch).not.toHaveBeenCalled();
+          return;
+        }
+
+        await act(async () => request.resolve(updatedQuest));
+        expect(refetch).toHaveBeenCalledTimes(1);
+        expect(screen.getByText('25 / 100 XP')).toBeInTheDocument();
+
+        useListQuestsMock.mockReturnValue({
+          quests: [RESOLVED_QUEST, completedQuest, updatedQuest],
+          isLoading: false,
+          error: null,
+          refetch,
+        });
+        rerender(<QuestBoardPage />);
+
+        expect(screen.getByText('Recruta da Guilda Taqtile · Nível 2')).toBeInTheDocument();
+        expect(screen.getByText('25 / 100 XP')).toBeInTheDocument();
+        expect(progressbar).toHaveAttribute('aria-valuenow', '25');
+        expect(progressbar.firstElementChild).toHaveStyle({ width: '25%' });
+      },
+    );
   });
 
   describe('quest removal', () => {
@@ -434,102 +490,235 @@ describe('QuestBoardPage', () => {
     });
   });
 
-  it.each(STATUS_TRANSITIONS)(
-    'persists $status as $nextStatus and refetches the board on success',
-    async ({ status, label, nextStatus, nextColumn }) => {
-      const user = userEvent.setup();
-      const quest = { ...OPEN_QUEST, status };
-      const updatedQuest = { ...quest, status: nextStatus };
-      useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
-      updateQuestMock.mockResolvedValueOnce(updatedQuest);
+  describe('optimistic advancement', () => {
+    it.each(STATUS_TRANSITIONS)(
+      'moves the $status quest before the server responds and blocks only its pending actions',
+      async ({ status, label, nextStatus, nextColumn }) => {
+        const user = userEvent.setup();
+        const quest = { ...OPEN_QUEST, status };
+        const request = deferred<Quest>();
+        useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
+        updateQuestMock.mockReturnValueOnce(request.promise);
+        const { rerender } = render(<QuestBoardPage />);
 
+        await user.click(screen.getByRole('button', { name: label }));
+
+        expect(screen.getByText(quest.title).closest('section')).toHaveTextContent(nextColumn);
+        expect(updateQuestMock).toHaveBeenCalledWith(quest.id, { status: nextStatus });
+        expect(refetch).not.toHaveBeenCalled();
+        const editButton = screen.getByRole('button', { name: `Editar missão: ${quest.title}` });
+        const removeButton = screen.getByRole('button', { name: `Remover missão: ${quest.title}` });
+        expect(editButton).toBeDisabled();
+        expect(removeButton).toBeDisabled();
+        await user.click(editButton);
+        await user.click(removeButton);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+        if (nextStatus === 'in_progress') {
+          const nextButton = screen.getByRole('button', { name: 'Selar a vitória' });
+          expect(nextButton).toBeDisabled();
+          await user.click(nextButton);
+        }
+        expect(updateQuestMock).toHaveBeenCalledTimes(1);
+
+        const updatedQuest = { ...quest, status: nextStatus };
+        await act(async () => request.resolve(updatedQuest));
+
+        expect(refetch).toHaveBeenCalledTimes(1);
+        expect(screen.getByText(quest.title).closest('section')).toHaveTextContent(nextColumn);
+        expect(editButton).toBeDisabled();
+
+        useListQuestsMock.mockReturnValue({ quests: [updatedQuest], isLoading: false, error: null, refetch });
+        rerender(<QuestBoardPage />);
+
+        expect(screen.getByRole('button', { name: `Editar missão: ${quest.title}` })).toBeEnabled();
+        expect(screen.getByRole('button', { name: `Remover missão: ${quest.title}` })).toBeEnabled();
+        if (nextStatus === 'in_progress') {
+          expect(screen.getByRole('button', { name: 'Selar a vitória' })).toBeEnabled();
+        }
+      },
+    );
+
+    it.each(STATUS_TRANSITIONS)(
+      'rolls back the $status quest and shows an alert when the update fails',
+      async ({ status, column, label, nextStatus, nextColumn }) => {
+        const user = userEvent.setup();
+        const quest = { ...OPEN_QUEST, status };
+        const request = deferred<Quest>();
+        useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
+        updateQuestMock.mockReturnValueOnce(request.promise);
+        render(<QuestBoardPage />);
+
+        await user.click(screen.getByRole('button', { name: label }));
+        expect(screen.getByText(quest.title).closest('section')).toHaveTextContent(nextColumn);
+
+        await act(async () => request.reject(new ApiError('Não foi possível salvar a missão')));
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível salvar a missão');
+        expect(screen.getByText(quest.title).closest('section')).toHaveTextContent(column);
+        expect(screen.getByRole('button', { name: label })).toBeEnabled();
+        expect(screen.getByRole('button', { name: `Editar missão: ${quest.title}` })).toBeEnabled();
+        expect(screen.getByRole('button', { name: `Remover missão: ${quest.title}` })).toBeEnabled();
+        expect(refetch).not.toHaveBeenCalled();
+
+        updateQuestMock.mockResolvedValueOnce({ ...quest, status: nextStatus });
+        await user.click(screen.getByRole('button', { name: label }));
+
+        expect(updateQuestMock).toHaveBeenCalledTimes(2);
+        expect(refetch).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.getByText(quest.title).closest('section')).toHaveTextContent(nextColumn);
+      },
+    );
+
+    it.each(STATUS_TRANSITIONS)(
+      'preserves the $nextStatus status through stale refreshes and adopts the confirmed server data',
+      async ({ status, column, label, nextStatus, nextColumn }) => {
+        const user = userEvent.setup();
+        const quest = { ...OPEN_QUEST, status };
+        const updatedQuest = { ...quest, status: nextStatus };
+        useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
+        updateQuestMock.mockResolvedValueOnce(updatedQuest);
+        const { rerender } = render(<QuestBoardPage />);
+
+        await user.click(screen.getByRole('button', { name: label }));
+
+        expect(refetch).toHaveBeenCalledTimes(1);
+        expect(screen.getByText(quest.title).closest('section')).toHaveTextContent(nextColumn);
+
+        useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: true, error: null, refetch });
+        rerender(<QuestBoardPage />);
+        expect(screen.getByText(quest.title).closest('section')).toHaveTextContent(nextColumn);
+
+        useListQuestsMock.mockReturnValue({ quests: [{ ...quest }], isLoading: false, error: null, refetch });
+        rerender(<QuestBoardPage />);
+        expect(screen.getByText(quest.title).closest('section')).toHaveTextContent(nextColumn);
+        expect(screen.getByRole('button', { name: `Editar missão: ${quest.title}` })).toBeDisabled();
+
+        const confirmedQuest = { ...updatedQuest, title: 'Título atualizado no servidor' };
+        useListQuestsMock.mockReturnValue({ quests: [confirmedQuest], isLoading: false, error: null, refetch });
+        rerender(<QuestBoardPage />);
+        expect(screen.queryByText(quest.title)).not.toBeInTheDocument();
+        expect(screen.getByText(confirmedQuest.title).closest('section')).toHaveTextContent(nextColumn);
+        expect(screen.getByRole('button', { name: `Editar missão: ${confirmedQuest.title}` })).toBeEnabled();
+
+        useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
+        rerender(<QuestBoardPage />);
+        expect(screen.getByText(quest.title).closest('section')).toHaveTextContent(column);
+        expect(createQuest).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['before', 'after'] as const)(
+      'preserves another quest when one update fails %s the other succeeds and refreshes',
+      async failureOrder => {
+        const user = userEvent.setup();
+        const failingQuest: Quest = { ...OPEN_QUEST, status: 'in_progress' };
+        const successfulQuest: Quest = { ...RESOLVED_QUEST, status: 'in_progress' };
+        const updatedQuest: Quest = { ...successfulQuest, status: 'resolved' };
+        const failedRequest = deferred<Quest>();
+        const successfulRequest = deferred<Quest>();
+        updateQuestMock.mockReturnValueOnce(failedRequest.promise).mockReturnValueOnce(successfulRequest.promise);
+        useListQuestsMock.mockReturnValue({
+          quests: [failingQuest, successfulQuest],
+          isLoading: false,
+          error: null,
+          refetch,
+        });
+        const { rerender } = render(<QuestBoardPage />);
+
+        await user.click(getCard(failingQuest).getByRole('button', { name: 'Selar a vitória' }));
+        expect(getCard(successfulQuest).getByRole('button', { name: 'Selar a vitória' })).toBeEnabled();
+        await user.click(getCard(successfulQuest).getByRole('button', { name: 'Selar a vitória' }));
+
+        expect(updateQuestMock).toHaveBeenCalledTimes(2);
+        expect(screen.getByText(failingQuest.title).closest('section')).toHaveTextContent('Lendas Concluídas');
+        expect(screen.getByText(successfulQuest.title).closest('section')).toHaveTextContent('Lendas Concluídas');
+        expect(screen.getByText('75 / 100 XP')).toBeInTheDocument();
+
+        if (failureOrder === 'before') {
+          await act(async () => failedRequest.reject(new ApiError('Não foi possível salvar a missão')));
+          expect(screen.getByText(failingQuest.title).closest('section')).toHaveTextContent('Em Jornada');
+          expect(screen.getByText(successfulQuest.title).closest('section')).toHaveTextContent('Lendas Concluídas');
+          expect(screen.getByText('50 / 100 XP')).toBeInTheDocument();
+        }
+
+        await act(async () => successfulRequest.resolve(updatedQuest));
+        expect(refetch).toHaveBeenCalledTimes(1);
+        useListQuestsMock.mockReturnValue({
+          quests: [failingQuest, updatedQuest],
+          isLoading: false,
+          error: null,
+          refetch,
+        });
+        rerender(<QuestBoardPage />);
+
+        if (failureOrder === 'after') {
+          expect(screen.getByText(failingQuest.title).closest('section')).toHaveTextContent('Lendas Concluídas');
+          expect(screen.getByText('75 / 100 XP')).toBeInTheDocument();
+          await act(async () => failedRequest.reject(new ApiError('Não foi possível salvar a missão')));
+        }
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível salvar a missão');
+        expect(screen.getByText(failingQuest.title).closest('section')).toHaveTextContent('Em Jornada');
+        expect(screen.getByText(successfulQuest.title).closest('section')).toHaveTextContent('Lendas Concluídas');
+        expect(screen.getByText('50 / 100 XP')).toBeInTheDocument();
+        expect(getCard(failingQuest).getByRole('button', { name: 'Selar a vitória' })).toBeEnabled();
+        expect(updateQuestMock).toHaveBeenNthCalledWith(1, failingQuest.id, { status: 'resolved' });
+        expect(updateQuestMock).toHaveBeenNthCalledWith(2, successfulQuest.id, { status: 'resolved' });
+      },
+    );
+
+    it.each(STATUS_TRANSITIONS)(
+      'allows advancing the $status quest while unrelated data is refetching',
+      async ({ status, label, nextStatus, nextColumn }) => {
+        const user = userEvent.setup();
+        const quest = { ...OPEN_QUEST, status };
+        const request = deferred<Quest>();
+        useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: true, error: null, refetch });
+        updateQuestMock.mockReturnValueOnce(request.promise);
+        render(<QuestBoardPage />);
+
+        const button = screen.getByRole('button', { name: label });
+        expect(button).toBeEnabled();
+        await user.click(button);
+
+        expect(updateQuestMock).toHaveBeenCalledWith(quest.id, { status: nextStatus });
+        expect(screen.getByText(quest.title).closest('section')).toHaveTextContent(nextColumn);
+        await act(async () => request.resolve({ ...quest, status: nextStatus }));
+      },
+    );
+
+    it('keeps a confirmed update visible when refreshing fails and allows retrying synchronization', async () => {
+      const user = userEvent.setup();
+      const updatedQuest: Quest = { ...OPEN_QUEST, status: 'in_progress' };
+      updateQuestMock.mockResolvedValueOnce(updatedQuest);
       const { rerender } = render(<QuestBoardPage />);
 
-      await user.click(screen.getByRole('button', { name: label }));
+      await user.click(screen.getByRole('button', { name: 'Aceitar missão' }));
+      expect(refetch).toHaveBeenCalledTimes(1);
 
-      await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+      useListQuestsMock.mockReturnValue({
+        quests: [OPEN_QUEST],
+        isLoading: false,
+        error: new ApiError('Falha ao carregar as missões'),
+        refetch,
+      });
+      rerender(<QuestBoardPage />);
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Falha ao carregar as missões');
+      expect(screen.getByText(OPEN_QUEST.title).closest('section')).toHaveTextContent('Em Jornada');
+      await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+      expect(refetch).toHaveBeenCalledTimes(2);
       expect(updateQuestMock).toHaveBeenCalledTimes(1);
-      expect(updateQuestMock).toHaveBeenCalledWith(quest.id, { status: nextStatus });
-      expect(createQuest).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
 
       useListQuestsMock.mockReturnValue({ quests: [updatedQuest], isLoading: false, error: null, refetch });
       rerender(<QuestBoardPage />);
 
-      expect(screen.getByText(quest.title).closest('section')).toHaveTextContent(nextColumn);
-    },
-  );
-
-  it.each(STATUS_TRANSITIONS)(
-    'disables "$label" while saving and prevents duplicate updates',
-    async ({ status, label, nextStatus }) => {
-      const user = userEvent.setup();
-      const quest = { ...OPEN_QUEST, status };
-      let resolveUpdate: (updated: Quest) => void = () => {};
-      useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
-      updateQuestMock.mockReturnValueOnce(new Promise(resolve => (resolveUpdate = resolve)));
-
-      render(<QuestBoardPage />);
-
-      await user.click(screen.getByRole('button', { name: label }));
-
-      const button = screen.getByRole('button', { name: label });
-      expect(button).toBeDisabled();
-      expect(updateQuestMock).toHaveBeenCalledTimes(1);
-      expect(refetch).not.toHaveBeenCalled();
-
-      await user.click(button);
-
-      expect(updateQuestMock).toHaveBeenCalledTimes(1);
-
-      await act(async () => resolveUpdate({ ...quest, status: nextStatus }));
-
-      await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
-    },
-  );
-
-  it.each(STATUS_TRANSITIONS)(
-    'shows an alert and keeps the $status quest in place when saving fails',
-    async ({ status, label, nextStatus }) => {
-      const user = userEvent.setup();
-      const quest = { ...OPEN_QUEST, status };
-      useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
-      updateQuestMock.mockRejectedValueOnce(new ApiError('Não foi possível salvar a missão'));
-
-      render(<QuestBoardPage />);
-
-      await user.click(screen.getByRole('button', { name: label }));
-
-      expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível salvar a missão');
-      expect(screen.getByRole('button', { name: label })).toBeEnabled();
-      expect(updateQuestMock).toHaveBeenCalledTimes(1);
-      expect(updateQuestMock).toHaveBeenCalledWith(quest.id, { status: nextStatus });
-      expect(refetch).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each(STATUS_TRANSITIONS)(
-    'disables "$label" while refetching and enables it after the refresh finishes',
-    async ({ status, label }) => {
-      const user = userEvent.setup();
-      const quest = { ...OPEN_QUEST, status };
-      useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: true, error: null, refetch });
-
-      const { rerender } = render(<QuestBoardPage />);
-
-      const button = screen.getByRole('button', { name: label });
-      expect(button).toBeDisabled();
-
-      await user.click(button);
-
-      expect(updateQuestMock).not.toHaveBeenCalled();
-
-      useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
-      rerender(<QuestBoardPage />);
-
-      expect(screen.getByRole('button', { name: label })).toBeEnabled();
-    },
-  );
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Selar a vitória' })).toBeEnabled();
+    });
+  });
 
   it.each(['normal', 'high'] as const)('creates a %s quest and refetches the board on success', async difficulty => {
     const user = userEvent.setup();

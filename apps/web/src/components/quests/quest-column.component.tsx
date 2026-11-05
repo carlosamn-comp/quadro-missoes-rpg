@@ -9,7 +9,7 @@ interface QuestColumnProps {
   onAdvance: (quest: Quest) => void;
   onEdit: (quest: Quest) => void;
   onRemove: (quest: Quest) => void;
-  isAdvanceDisabled: boolean;
+  pendingQuestIds: ReadonlySet<string>;
 }
 
 export const QuestColumn = ({
@@ -20,7 +20,7 @@ export const QuestColumn = ({
   onAdvance,
   onEdit,
   onRemove,
-  isAdvanceDisabled,
+  pendingQuestIds,
 }: QuestColumnProps) => (
   <section
     className="border-background-strong flex flex-col rounded-[6px] border"
@@ -55,7 +55,7 @@ export const QuestColumn = ({
           onAdvance={onAdvance}
           onEdit={onEdit}
           onRemove={onRemove}
-          isAdvanceDisabled={isAdvanceDisabled}
+          isPending={pendingQuestIds.has(quest.id)}
         />
       ))}
     </div>

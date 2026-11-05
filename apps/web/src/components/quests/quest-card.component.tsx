@@ -9,11 +9,11 @@ interface QuestCardProps {
   onAdvance: (quest: Quest) => void;
   onEdit: (quest: Quest) => void;
   onRemove: (quest: Quest) => void;
-  isAdvanceDisabled: boolean;
+  isPending: boolean;
 }
 
 export function QuestCard(props: QuestCardProps) {
-  const { quest, columnStatus, onAdvance, onEdit, onRemove, isAdvanceDisabled } = props;
+  const { quest, columnStatus, onAdvance, onEdit, onRemove, isPending } = props;
   const advanceLabel = ADVANCE_LABEL[columnStatus];
   const classes = style({ columnStatus });
 
@@ -26,6 +26,7 @@ export function QuestCard(props: QuestCardProps) {
             type="button"
             aria-label={`Editar missão: ${quest.title}`}
             onClick={() => onEdit(quest)}
+            disabled={isPending}
             className={classes.editButton()}>
             Editar
           </button>
@@ -33,6 +34,7 @@ export function QuestCard(props: QuestCardProps) {
             type="button"
             aria-label={`Remover missão: ${quest.title}`}
             onClick={() => onRemove(quest)}
+            disabled={isPending}
             className={classes.removeButton()}>
             Remover
           </button>
@@ -50,11 +52,7 @@ export function QuestCard(props: QuestCardProps) {
         <span className={classes.meta()}>{formatQuestAge(quest.createdAt)}</span>
       </div>
       {advanceLabel ? (
-        <button
-          type="button"
-          onClick={() => onAdvance(quest)}
-          disabled={isAdvanceDisabled}
-          className={classes.advanceButton()}>
+        <button type="button" onClick={() => onAdvance(quest)} disabled={isPending} className={classes.advanceButton()}>
           {advanceLabel}
         </button>
       ) : (
