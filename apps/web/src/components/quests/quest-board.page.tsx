@@ -9,6 +9,7 @@ import { useListQuests } from '@domain/quests/use-list-quests.use-case';
 import { useUpdateQuest } from '@domain/quests/use-update-quest.use-case';
 import { useMemo, useState } from 'react';
 import { CreateQuestModal } from './create-quest-modal.component';
+import { DeleteQuestModal } from './delete-quest-modal.component';
 import { EditQuestModal } from './edit-quest-modal.component';
 import { QuestBoardHeader } from './quest-board-header.component';
 import { QuestColumn } from './quest-column.component';
@@ -21,6 +22,7 @@ const QuestBoardPage = () => {
   const { updateQuest, isLoading: isUpdating, error: updateError } = useUpdateQuest();
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [questToEdit, setQuestToEdit] = useState<Quest | null>(null);
+  const [questToDelete, setQuestToDelete] = useState<Quest | null>(null);
   // Only the first load replaces the board with a spinner; refetches keep the current columns on screen.
   const isInitialLoading = isLoading && quests.length === 0;
   const isAdvanceDisabled = isUpdating || isLoading;
@@ -58,6 +60,11 @@ const QuestBoardPage = () => {
 
   const handleEditSuccess = () => {
     setQuestToEdit(null);
+    refetch();
+  };
+
+  const handleDeleteSuccess = () => {
+    setQuestToDelete(null);
     refetch();
   };
 
@@ -104,6 +111,7 @@ const QuestBoardPage = () => {
                 quests={column.quests}
                 onAdvance={handleAdvance}
                 onEdit={setQuestToEdit}
+                onRemove={setQuestToDelete}
                 isAdvanceDisabled={isAdvanceDisabled}
               />
             ))}
@@ -124,6 +132,14 @@ const QuestBoardPage = () => {
           quest={questToEdit}
           onClose={() => setQuestToEdit(null)}
           onSuccess={handleEditSuccess}
+        />
+      )}
+      {questToDelete && (
+        <DeleteQuestModal
+          key={questToDelete.id}
+          quest={questToDelete}
+          onClose={() => setQuestToDelete(null)}
+          onSuccess={handleDeleteSuccess}
         />
       )}
     </Grid>

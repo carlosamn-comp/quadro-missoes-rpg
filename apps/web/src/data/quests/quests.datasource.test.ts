@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createQuest, listQuests, updateQuest } from './quests.datasource';
+import { createQuest, deleteQuest, listQuests, updateQuest } from './quests.datasource';
 
 const QUEST_RESPONSE = {
   id: 'q_1',
@@ -91,6 +91,40 @@ describe('createQuest', () => {
       }),
     );
     expect(result).toEqual(QUEST_RESPONSE);
+  });
+});
+
+describe('deleteQuest', () => {
+  it('DELETEs the quest without a request body and returns the parsed JSON quest', async () => {
+    mockFetchOnce(QUEST_RESPONSE);
+
+    const result = await deleteQuest(QUEST_RESPONSE.id);
+
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/v1\/quests\/q_1$/),
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+    expect(vi.mocked(fetch).mock.calls[0]?.[1]?.body).toBeUndefined();
+    expect(result).toEqual(QUEST_RESPONSE);
+  });
+
+  it('throws when the deletion response does not match the Quest schema', async () => {
+    mockFetchOnce({ ...QUEST_RESPONSE, status: 'not-a-real-status' });
+
+    await expect(deleteQuest(QUEST_RESPONSE.id)).rejects.toThrow();
+  });
+
+  it('propagates a 404 API error instead of returning a deleted quest', async () => {
+    const response = {
+      ok: false,
+      status: 404,
+      json: async () => ({ errors: [{ code: 'QST_01', message: 'Missão não encontrada.' }] }),
+    } as Response;
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+
+    await expect(deleteQuest(QUEST_RESPONSE.id)).rejects.toEqual(
+      expect.objectContaining({ code: 'QST_01', message: 'Missão não encontrada.' }),
+    );
   });
 });
 

@@ -8,6 +8,7 @@ interface QuestColumnProps {
   quests: Quest[];
   onAdvance: (quest: Quest) => void;
   onEdit: (quest: Quest) => void;
+  onRemove: (quest: Quest) => void;
   isAdvanceDisabled: boolean;
 }
 
@@ -18,6 +19,7 @@ export const QuestColumn = ({
   quests,
   onAdvance,
   onEdit,
+  onRemove,
   isAdvanceDisabled,
 }: QuestColumnProps) => (
   <section
@@ -52,6 +54,7 @@ export const QuestColumn = ({
           columnStatus={status}
           onAdvance={onAdvance}
           onEdit={onEdit}
+          onRemove={onRemove}
           isAdvanceDisabled={isAdvanceDisabled}
         />
       ))}
