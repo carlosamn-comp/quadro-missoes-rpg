@@ -4,6 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { CreateQuestModal } from './create-quest-modal.component';
 
 describe('CreateQuestModal', () => {
+  it('does not show a status field when creating a quest', () => {
+    render(<CreateQuestModal opened onClose={vi.fn()} onSubmit={vi.fn()} isLoading={false} />);
+
+    expect(screen.queryByRole('combobox', { name: 'Status' })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Dificuldade' })).toBeInTheDocument();
+  });
+
   it('marks both fields as required', () => {
     render(<CreateQuestModal opened onClose={vi.fn()} onSubmit={vi.fn()} isLoading={false} />);
 

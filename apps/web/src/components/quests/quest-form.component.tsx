@@ -2,26 +2,30 @@ import { Button } from '@atomic/atm.button';
 import { TextAreaInput, TextInput } from '@atomic/atm.text-input';
 import { InputLabel } from '@atomic/atm.typography';
 import { Col, Grid } from '@atomic/obj.grid';
-import type { QuestDifficulty, QuestInput } from '@domain/model/quest.model';
+import type { QuestDifficulty, QuestInput, QuestStatus } from '@domain/model/quest.model';
 import { type FormEvent, useRef, useState } from 'react';
-import { QUEST_DIFFICULTY_LABEL } from './quest-presentation';
+import { QUEST_DIFFICULTY_LABEL, QUEST_STATUS_COLUMNS } from './quest-presentation';
 
 const TITLE_MAX_LENGTH = 200;
 const DESCRIPTION_MAX_LENGTH = 5000;
 const TITLE_REQUIRED_MESSAGE = 'Informe o título da missão.';
 const DESCRIPTION_REQUIRED_MESSAGE = 'Informe a descrição da missão.';
 
+export interface QuestFormValues extends QuestInput {
+  status?: QuestStatus;
+}
+
 interface QuestFormProps {
-  initialValues: QuestInput;
+  initialValues: QuestFormValues;
   submitLabel: string;
-  onSubmit: (input: QuestInput) => Promise<boolean>;
+  onSubmit: (input: QuestFormValues) => Promise<boolean>;
   isSubmitting: boolean;
-  onValuesChange?: (values: QuestInput) => void;
+  onValuesChange?: (values: QuestFormValues) => void;
   errorMessage?: string | null;
 }
 
 export function QuestForm(props: QuestFormProps) {
-  const [values, setValues] = useState<Required<QuestInput>>(() => ({
+  const [values, setValues] = useState<QuestFormValues>(() => ({
     ...props.initialValues,
     difficulty: props.initialValues.difficulty ?? 'normal',
   }));
@@ -33,7 +37,7 @@ export function QuestForm(props: QuestFormProps) {
   const titleError = submitAttempted && !values.title.trim() ? TITLE_REQUIRED_MESSAGE : undefined;
   const descriptionError = submitAttempted && !values.description.trim() ? DESCRIPTION_REQUIRED_MESSAGE : undefined;
 
-  const updateValues = (updates: Partial<Required<QuestInput>>) => {
+  const updateValues = (updates: Partial<QuestFormValues>) => {
     const nextValues = { ...values, ...updates };
     setValues(nextValues);
     props.onValuesChange?.(nextValues);
@@ -58,6 +62,7 @@ export function QuestForm(props: QuestFormProps) {
       title: values.title.trim(),
       description: values.description.trim(),
       difficulty: values.difficulty,
+      ...(values.status !== undefined && { status: values.status }),
     });
     if (succeeded) {
       updateValues({ title: '', description: '', difficulty: 'normal' });
@@ -127,6 +132,22 @@ export function QuestForm(props: QuestFormProps) {
             ))}
           </select>
         </Col>
+        {props.initialValues.status !== undefined && (
+          <Col sm={12} className="mb-md">
+            <InputLabel htmlFor="quest-status">Status</InputLabel>
+            <select
+              id="quest-status"
+              value={values.status}
+              onChange={event => updateValues({ status: event.target.value as QuestStatus })}
+              className="border-background-strong text-neutral-strong font-primary h-[44px] w-full rounded-[4px] border bg-[#f5ecd6] px-sm text-sm focus:ring-2 focus:ring-primary/50 focus:outline-hidden">
+              {QUEST_STATUS_COLUMNS.map(column => (
+                <option key={column.status} value={column.status}>
+                  {column.title}
+                </option>
+              ))}
+            </select>
+          </Col>
+        )}
         <Col sm={12}>
           <Button type="submit" variant="cta" expanded loading={props.isSubmitting}>
             {props.submitLabel}
