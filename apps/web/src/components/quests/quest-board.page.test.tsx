@@ -63,7 +63,7 @@ const STATUS_TRANSITIONS = [
   },
 ] as const;
 
-const refetch = vi.fn();
+const refetch = vi.fn<() => Promise<boolean>>();
 const createQuest = vi.fn();
 
 function deferred<T>() {
@@ -82,6 +82,7 @@ function getCard(quest: Quest) {
 
 beforeEach(() => {
   refetch.mockReset();
+  refetch.mockImplementation(() => new Promise(() => {}));
   createQuest.mockReset();
   updateQuestMock.mockReset();
   deleteQuestMock.mockReset();
@@ -495,6 +496,8 @@ describe('QuestBoardPage', () => {
       'moves the $status quest before the server responds and blocks only its pending actions',
       async ({ status, label, nextStatus, nextColumn }) => {
         const user = userEvent.setup();
+        const refresh = deferred<boolean>();
+        refetch.mockReturnValueOnce(refresh.promise);
         const quest = { ...OPEN_QUEST, status };
         const request = deferred<Quest>();
         useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
@@ -530,6 +533,7 @@ describe('QuestBoardPage', () => {
 
         useListQuestsMock.mockReturnValue({ quests: [updatedQuest], isLoading: false, error: null, refetch });
         rerender(<QuestBoardPage />);
+        await act(async () => refresh.resolve(true));
 
         expect(screen.getByRole('button', { name: `Editar missão: ${quest.title}` })).toBeEnabled();
         expect(screen.getByRole('button', { name: `Remover missão: ${quest.title}` })).toBeEnabled();
@@ -575,6 +579,8 @@ describe('QuestBoardPage', () => {
       'preserves the $nextStatus status through stale refreshes and adopts the confirmed server data',
       async ({ status, column, label, nextStatus, nextColumn }) => {
         const user = userEvent.setup();
+        const refresh = deferred<boolean>();
+        refetch.mockReturnValueOnce(refresh.promise);
         const quest = { ...OPEN_QUEST, status };
         const updatedQuest = { ...quest, status: nextStatus };
         useListQuestsMock.mockReturnValue({ quests: [quest], isLoading: false, error: null, refetch });
@@ -598,6 +604,7 @@ describe('QuestBoardPage', () => {
         const confirmedQuest = { ...updatedQuest, title: 'Título atualizado no servidor' };
         useListQuestsMock.mockReturnValue({ quests: [confirmedQuest], isLoading: false, error: null, refetch });
         rerender(<QuestBoardPage />);
+        await act(async () => refresh.resolve(true));
         expect(screen.queryByText(quest.title)).not.toBeInTheDocument();
         expect(screen.getByText(confirmedQuest.title).closest('section')).toHaveTextContent(nextColumn);
         expect(screen.getByRole('button', { name: `Editar missão: ${confirmedQuest.title}` })).toBeEnabled();
@@ -691,6 +698,10 @@ describe('QuestBoardPage', () => {
 
     it('keeps a confirmed update visible when refreshing fails and allows retrying synchronization', async () => {
       const user = userEvent.setup();
+      const quests = [OPEN_QUEST];
+      const refresh = deferred<boolean>();
+      refetch.mockReturnValueOnce(refresh.promise);
+      useListQuestsMock.mockReturnValue({ quests, isLoading: false, error: null, refetch });
       const updatedQuest: Quest = { ...OPEN_QUEST, status: 'in_progress' };
       updateQuestMock.mockResolvedValueOnce(updatedQuest);
       const { rerender } = render(<QuestBoardPage />);
@@ -699,15 +710,19 @@ describe('QuestBoardPage', () => {
       expect(refetch).toHaveBeenCalledTimes(1);
 
       useListQuestsMock.mockReturnValue({
-        quests: [OPEN_QUEST],
+        quests,
         isLoading: false,
         error: new ApiError('Falha ao carregar as missões'),
         refetch,
       });
       rerender(<QuestBoardPage />);
+      await act(async () => refresh.resolve(false));
 
       expect(screen.getByRole('alert')).toHaveTextContent('Falha ao carregar as missões');
       expect(screen.getByText(OPEN_QUEST.title).closest('section')).toHaveTextContent('Em Jornada');
+      expect(screen.getByRole('button', { name: 'Selar a vitória' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: `Editar missão: ${OPEN_QUEST.title}` })).toBeEnabled();
+      expect(screen.getByRole('button', { name: `Remover missão: ${OPEN_QUEST.title}` })).toBeEnabled();
       await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
       expect(refetch).toHaveBeenCalledTimes(2);
       expect(updateQuestMock).toHaveBeenCalledTimes(1);

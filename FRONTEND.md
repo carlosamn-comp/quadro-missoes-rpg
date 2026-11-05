@@ -111,14 +111,17 @@ the datasource. For example, accepting a quest sends:
 - **While pending:** only that quest's advance, edit, and remove actions are disabled. A synchronous
   per-ID lock also prevents duplicate calls before React renders. Other cards remain interactive,
   including during refetches.
-- **On success:** the hook adopts the PATCH response's status and calls `refetch()`. The override and
-  lock remain until the loaded list confirms that status, preventing a backward flash through stale
-  data. Refreshed titles, descriptions, difficulties, and XP rewards remain authoritative.
+- **On success:** the hook adopts the PATCH response's status and awaits `refetch()`. This read starts
+  after the PATCH, so its result is authoritative even if another client has changed the status again.
+  Older snapshots cannot undo a pending move. When the read completes, the override and per-ID lock
+  are removed; refreshed statuses, titles, descriptions, difficulties, and XP rewards take precedence.
 - **On PATCH failure:** the hook removes only the failed quest's override, shows the update error in
   `role="alert"`, and enables retry. Its card, XP, and level return to the underlying server state;
   concurrent changes to other quests and refreshed non-status fields are preserved.
-- **On refresh failure:** the loaded board and confirmed status overrides stay visible alongside the
-  loading error. **Tentar de novo** retries synchronization without repeating the PATCH.
+- **On refresh failure or cancellation:** the per-ID lock is released. If no newer list has arrived,
+  the confirmed PATCH status stays visible alongside the loading error, with advance, edit, and remove
+  enabled. **Tentar de novo** retries synchronization without repeating the PATCH. A later successful
+  read replaces the fallback; a failed subsequent PATCH preserves the last confirmed status.
 
 ### Editing a quest
 
@@ -227,7 +230,9 @@ unresolved quests or when deletion fails.
 
 `use-advance-quest.use-case.test.tsx` checks same-render duplicate protection, independent per-ID
 updates, preserving refreshed fields during rollback, retaining locks until the PATCH settles, and
-reconciling the PATCH response's status with the loaded list.
+reconciling the PATCH response's status with the loaded list. Integration cases compose the real list
+and advancement hooks to cover a divergent post-PATCH read, unlocking after a failed read, rollback
+to the last confirmed status, and an older cancelled refresh settling after a newer successful one.
 
 `calculate-player-progress.test.ts` covers the level boundaries above, sums multiple resolved quests,
 ignores unresolved quests, and checks that API rewards are used without mutating the input.

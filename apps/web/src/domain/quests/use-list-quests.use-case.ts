@@ -9,7 +9,7 @@ interface UseListQuestsResult {
   quests: Quest[];
   isLoading: boolean;
   error: ApiError | null;
-  refetch: () => void;
+  refetch: () => Promise<boolean>;
 }
 
 export function useListQuests(): UseListQuestsResult {
@@ -18,7 +18,7 @@ export function useListQuests(): UseListQuestsResult {
   const [error, setError] = useState<ApiError | null>(null);
   const requestRef = useRef<AbortController | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     // Only the latest request may update the state: a slower, older response must not overwrite it.
     requestRef.current?.abort();
     const request = new AbortController();
@@ -41,6 +41,7 @@ export function useListQuests(): UseListQuestsResult {
 
       if (!request.signal.aborted) {
         setQuests(allQuests);
+        return true;
       }
     } catch (err) {
       if (!request.signal.aborted) {
@@ -51,6 +52,7 @@ export function useListQuests(): UseListQuestsResult {
         setIsLoading(false);
       }
     }
+    return false;
   }, []);
 
   useEffect(() => {
