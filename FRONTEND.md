@@ -44,6 +44,40 @@ bun run test                     # Vitest
 bun run storybook                # isolated component development, http://localhost:6006
 ```
 
+### End-to-end test (Chromium)
+
+After installing workspace dependencies with `bun install` at the repo root, install the browser from
+`apps/e2e/`:
+
+```bash
+bunx playwright install chromium
+```
+
+Then run these commands from the repo root:
+
+```bash
+docker compose up -d --wait test
+bun run migrate:test
+bun run test:e2e
+```
+
+The Nx project `@repo/e2e` runs one Playwright test: create a uniquely named **Difícil** quest, click
+**Aceitar missão** and **Selar a vitória**, check a 50 XP increase, reload, and verify the completed quest
+and progress persist. It reads the initial level and XP from the board, including level rollover, so
+existing test quests do not need to be cleared or seeded.
+
+Playwright starts the API at `http://localhost:3100` with `ENV_FILE=e2e.env` and Vite at
+`http://localhost:4100` with `--strictPort`. The versioned `apps/rest-server/e2e.env` points exclusively to
+`localhost:5443/quest_board_test`; global setup checks that destination before running the browser test.
+Local runs can reuse servers already running on the E2E ports; CI always starts its own servers.
+
+The E2E target is uncached and separate from `bun run test`. Run them sequentially locally: the API
+suite clears the same test database. To exercise consecutive runs and a level rollover, use
+`bun run test:e2e --repeat-each=2`.
+
+Traces and screenshots are retained only on failure under `apps/e2e/test-results/`. The separate E2E
+CI job installs Chromium with `--with-deps` and uploads those artifacts only when the job fails.
+
 ## Code quality
 
 ```bash

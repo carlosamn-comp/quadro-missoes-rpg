@@ -12,6 +12,7 @@
     "packages:check": "syncpack lint",
     "pretest": "bun run lint",
     "test": "nx run-many -t test --output-style=stream --parallel=false",
+    "test:e2e": "nx run @repo/e2e:e2e",
     "typecheck": "nx run-many -t typecheck --output-style=stream"
   },
   "devDependencies": {
