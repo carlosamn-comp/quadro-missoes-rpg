@@ -1,0 +1,25 @@
+{
+  "name": "@repo/e2e",
+  "version": "1.0.0",
+  "description": "Quest Board end-to-end tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@repo/env": "workspace:*",
+    "@repo/tsconfig": "workspace:*",
+    "typescript": "6.0.3"
+  },
+  "nx": {
+    "implicitDependencies": ["@repo/web", "@repo/rest-server"],
+    "targets": {
+      "e2e": {
+        "cache": false
+      }
+    }
+  }
+}

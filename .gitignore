@@ -29,6 +29,9 @@ dist/
 .nx/cache
 .nx/workspace-data
 
+# Playwright
+apps/e2e/test-results/
+
 # Local design notes, not versioned
 specs/
 

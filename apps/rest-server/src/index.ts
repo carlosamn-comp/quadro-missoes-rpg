@@ -4,7 +4,7 @@ import { configureServer } from './server.config.js';
 
 const TERMINATION_SIGNALS = ['SIGTERM', 'SIGINT'] as const;
 
-const server = await configureServer('.env');
+const server = await configureServer(process.env.ENV_FILE ?? '.env');
 
 for (const signal of TERMINATION_SIGNALS) {
   process.on(signal, async () => {
