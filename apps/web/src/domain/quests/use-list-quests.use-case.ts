@@ -28,9 +28,19 @@ export function useListQuests(): UseListQuestsResult {
     setError(null);
 
     try {
-      const result = await listQuests({ limit: BOARD_SIZE }, request.signal);
+      const allQuests: Quest[] = [];
+      let offset = 0;
+      let hasNextPage = true;
+
+      while (hasNextPage && !request.signal.aborted) {
+        const result = await listQuests({ limit: BOARD_SIZE, offset }, request.signal);
+        allQuests.push(...result.nodes);
+        hasNextPage = result.pageInfo.hasNextPage;
+        offset += BOARD_SIZE;
+      }
+
       if (!request.signal.aborted) {
-        setQuests(result.nodes);
+        setQuests(allQuests);
       }
     } catch (err) {
       if (!request.signal.aborted) {

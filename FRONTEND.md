@@ -64,12 +64,13 @@ folders, each with its own path alias:
 - **`core/http/`** — the REST client (`http-client.ts`, a thin `fetch` wrapper).
 - **`domain/model/`** — shared domain types (`quest.model.ts`).
 - **`domain/quests/`** — use-case hooks (`use-list-quests.use-case.ts`, `use-create-quest.use-case.ts`,
-  `use-update-quest.use-case.ts`) that own loading/error state and call the datasource.
+  `use-update-quest.use-case.ts`) that own loading/error state and call the datasource, plus the pure
+  `calculate-player-progress.ts` function and its `PlayerProgress` type.
 - **`data/quests/`** — the quests datasource (`GET /quests`, `POST /quests`, `PATCH /quests/:id`) and the
   zod schema that validates the response before it's trusted as a `Quest`.
 - **`components/quests/`** — the actual screen: `quest-board.page.tsx`, `quest-card.component.tsx`,
-  creation/editing modals, the reusable `quest-form.component.tsx`, and presentation helpers
-  (status/difficulty labels, column definitions).
+  `quest-player-hud.component.tsx`, creation/editing modals, the reusable `quest-form.component.tsx`,
+  and presentation helpers (status/difficulty labels, column definitions).
 
 Path aliases (`@atomic`, `@components`, `@core`, `@data`, `@domain`, `@utils`, `@assets`) are configured in
 `tsconfig.app.json`/`vite.config.ts` — import through them across folders instead of relative paths.
@@ -81,7 +82,8 @@ router (a single screen, rendered directly from `App.tsx`).
 A 3-column kanban board (Pergaminhos Novos / Em Jornada / Lendas Concluídas), one column per real quest
 status, with modals to create and edit quests. Both status changes and edits are persisted through
 `PATCH /api/v1/quests/:id`. Difficulty can be chosen at creation and edited later; the XP reward is
-calculated by the backend.
+calculated by the backend. The player HUD shows the level and XP earned from resolved quests and
+updates when the board receives refreshed quest data.
 
 ### Changing quest status
 
@@ -136,13 +138,52 @@ The edit payload contains only the three editable form fields, for example:
 The modal owns its update loading/error state separately from the board's status-change hook, so edit
 errors appear with the form rather than in the board's status-change alert.
 
+### Player progress
+
+`apps/web/src/domain/quests/calculate-player-progress.ts` exports the pure
+`calculatePlayerProgress(quests)` function. It accepts a read-only quest array and returns
+`{ totalXp, level, levelXp }` without modifying the input:
+
+- **`totalXp`** — the sum of `xpReward` for quests whose status is `resolved`. Open and in-progress
+  quests contribute no XP. Rewards come directly from the API; the frontend has no separate
+  difficulty-to-XP table.
+- **`level`** — `Math.floor(totalXp / 100) + 1`.
+- **`levelXp`** — `totalXp % 100`, the progress within the current level.
+
+| Total XP | Level | Displayed XP |
+| --- | --- | --- |
+| 0 | 1 | 0 / 100 XP |
+| 95 | 1 | 95 / 100 XP |
+| 100 | 2 | 0 / 100 XP |
+| 125 | 2 | 25 / 100 XP |
+| 200 | 3 | 0 / 100 XP |
+
+`QuestBoardPage` calculates progress from the quests returned by `useListQuests`, which fetches all
+pages, and passes it to `QuestPlayerHud` through the `progress: PlayerProgress` prop. Progress is
+derived during rendering rather than stored in separate state. Resolving a quest triggers a refetch;
+when it completes, the HUD updates without reloading the page. Editing a resolved quest's difficulty
+also recalculates progress from the refreshed API rewards.
+
+For 125 total XP, the HUD shows **Nível 2** and **25 / 100 XP**. Its `progressbar` has
+`aria-valuemin={0}`, `aria-valuemax={100}`, and `aria-valuenow={25}`, and the fill is `25%` wide. At an
+exact multiple of 100 XP, the level increases and the bar resets to `0%`. During a refetch, the HUD
+continues to reflect the currently loaded quests until the updated data arrives.
+
 ### Flow tests
 
-`apps/web/src/components/quests/quest-board.page.test.tsx` covers both status transitions and editing:
-prefilled fields for the selected quest, successful persistence and refetching, disabled buttons during
-pending requests, duplicate-submission prevention, and errors that preserve the current column or edit
-form. Run these tests from `apps/web/`:
+`apps/web/src/components/quests/quest-board.page.test.tsx` covers status transitions, editing, and
+player progress: prefilled fields for the selected quest, successful persistence and refetching,
+disabled buttons during pending requests, duplicate-submission prevention, and errors that preserve
+the current column or edit form. It also checks progress from loaded resolved quests and the XP/level
+update after resolving a quest and refetching without remounting the board.
+
+`calculate-player-progress.test.ts` covers the level boundaries above, sums multiple resolved quests,
+ignores unresolved quests, and checks that API rewards are used without mutating the input.
+`quest-player-hud.component.test.tsx` checks the displayed level and XP, ARIA values, and percentage
+width, including a new level with an empty bar. Run these tests from `apps/web/`:
 
 ```bash
 bun run test src/components/quests/quest-board.page.test.tsx
+bun run test src/domain/quests/calculate-player-progress.test.ts
+bun run test src/components/quests/quest-player-hud.component.test.tsx
 ```
