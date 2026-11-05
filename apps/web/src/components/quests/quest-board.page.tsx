@@ -4,6 +4,7 @@ import { LoadingCentered } from '@atomic/mol.loading';
 import { Col, Grid } from '@atomic/obj.grid';
 import type { Quest, QuestInput } from '@domain/model/quest.model';
 import { calculatePlayerProgress } from '@domain/quests/calculate-player-progress';
+import { type QuestSortOrder, sortQuests } from '@domain/quests/sort-quests';
 import { useAdvanceQuest } from '@domain/quests/use-advance-quest.use-case';
 import { useCreateQuest } from '@domain/quests/use-create-quest.use-case';
 import { useLevelUp } from '@domain/quests/use-level-up';
@@ -13,6 +14,7 @@ import { CreateQuestModal } from './create-quest-modal.component';
 import { DeleteQuestModal } from './delete-quest-modal.component';
 import { EditQuestModal } from './edit-quest-modal.component';
 import { QuestBoardHeader } from './quest-board-header.component';
+import { QuestBoardToolbar } from './quest-board-toolbar.component';
 import { QuestColumn } from './quest-column.component';
 import { QuestPlayerHud } from './quest-player-hud.component';
 import { NEXT_STATUS, QUEST_STATUS_COLUMNS } from './quest-presentation';
@@ -30,6 +32,7 @@ const QuestBoardPage = () => {
   const [questToEdit, setQuestToEdit] = useState<Quest | null>(null);
   const [questToDelete, setQuestToDelete] = useState<Quest | null>(null);
   const [removedQuestIds, setRemovedQuestIds] = useState(new Set<string>());
+  const [sortOrder, setSortOrder] = useState<QuestSortOrder>('recent');
   // Confirmed deletions stay hidden even if the next read fails or returns an older list.
   const quests = useMemo(
     () => advancedQuests.filter(quest => !removedQuestIds.has(quest.id)),
@@ -53,9 +56,12 @@ const QuestBoardPage = () => {
     () =>
       QUEST_STATUS_COLUMNS.map(column => ({
         ...column,
-        quests: quests.filter(quest => quest.status === column.status),
+        quests: sortQuests(
+          quests.filter(quest => quest.status === column.status),
+          sortOrder,
+        ),
       })),
-    [quests],
+    [quests, sortOrder],
   );
 
   const handleCreateQuest = async (input: QuestInput) => {
@@ -116,6 +122,7 @@ const QuestBoardPage = () => {
 
       {!isInitialLoading && (!error || serverQuests.length > 0) && (
         <Col sm={12}>
+          <QuestBoardToolbar sortOrder={sortOrder} onSortOrderChange={setSortOrder} />
           <div className="grid grid-cols-3 items-start gap-[18px]">
             {columns.map(column => (
               <QuestColumn
