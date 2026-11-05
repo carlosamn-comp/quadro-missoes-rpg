@@ -65,7 +65,9 @@ folders, each with its own path alias:
 - **`domain/model/`** — shared domain types (`quest.model.ts`).
 - **`domain/quests/`** — use-case hooks (`use-list-quests.use-case.ts`, `use-create-quest.use-case.ts`,
   `use-update-quest.use-case.ts`, `use-delete-quest.use-case.ts`) that own loading/error state and call
-  the datasource, plus the pure `calculate-player-progress.ts` function and its `PlayerProgress` type.
+  the datasource. `use-advance-quest.use-case.ts` composes the update hook and manages optimistic status
+  changes and per-quest pending state. The pure `calculate-player-progress.ts` function derives the HUD's
+  `PlayerProgress` from the displayed quests.
 - **`data/quests/`** — the quests datasource (`GET /quests`, `POST /quests`, `PATCH /quests/:id`,
   `DELETE /quests/:id`) and the zod schema that validates the response before it's trusted as a `Quest`.
 - **`components/quests/`** — the actual screen: `quest-board.page.tsx`, `quest-card.component.tsx`,
@@ -83,7 +85,8 @@ A 3-column kanban board (Pergaminhos Novos / Em Jornada / Lendas Concluídas), o
 status, with modals to create, edit, and confirm removal of quests. Both status changes and edits are
 persisted through `PATCH /api/v1/quests/:id`; removal uses `DELETE /api/v1/quests/:id`. Difficulty can be
 chosen at creation and edited later; the XP reward is calculated by the backend. The player HUD shows
-the level and XP earned from resolved quests and updates when the board receives refreshed quest data.
+the level and XP earned from resolved quests. Status advancement moves the card and updates progress
+immediately, then synchronizes with the server (the **Optimistic update** bonus).
 
 ### Changing quest status
 
@@ -96,19 +99,29 @@ The action on each card advances the quest to its next status:
 
 Resolved quests display "Cantada pelos bardos" instead of an advancement action.
 
-`QuestBoardPage` calls `useUpdateQuest`, which delegates to the datasource's `updateQuest` with only the
-new status. For example, accepting a quest sends:
+`QuestBoardPage` calls `useAdvanceQuest`, which uses `useUpdateQuest` to send only the new status through
+the datasource. For example, accepting a quest sends:
 
 ```json
 { "status": "in_progress" }
 ```
 
-- **While saving or refetching:** advancement buttons are disabled to prevent duplicate updates. The
-  existing columns stay visible during the refresh.
-- **On success:** the board calls `refetch()` and renders the columns from the server's returned
-  statuses. There are no local status overrides or optimistic column moves.
-- **On failure:** the board displays the update error in `role="alert"`, keeps the quest in its current
-  column, and enables the action again so the user can retry.
+- **On click:** the hook adds a status override keyed by quest ID. Columns, counts, and player progress
+  all use the resulting list, so the card and XP change before the PATCH response arrives.
+- **While pending:** only that quest's advance, edit, and remove actions are disabled. A synchronous
+  per-ID lock also prevents duplicate calls before React renders. Other cards remain interactive,
+  including during refetches.
+- **On success:** the hook adopts the PATCH response's status and awaits `refetch()`. This read starts
+  after the PATCH, so its result is authoritative even if another client has changed the status again.
+  Older snapshots cannot undo a pending move. When the read completes, the override and per-ID lock
+  are removed; refreshed statuses, titles, descriptions, difficulties, and XP rewards take precedence.
+- **On PATCH failure:** the hook removes only the failed quest's override, shows the update error in
+  `role="alert"`, and enables retry. Its card, XP, and level return to the underlying server state;
+  concurrent changes to other quests and refreshed non-status fields are preserved.
+- **On refresh failure or cancellation:** the per-ID lock is released. If no newer list has arrived,
+  the confirmed PATCH status stays visible alongside the loading error, with advance, edit, and remove
+  enabled. **Tentar de novo** retries synchronization without repeating the PATCH. A later successful
+  read replaces the fallback; a failed subsequent PATCH preserves the last confirmed status.
 
 ### Editing a quest
 
@@ -151,9 +164,11 @@ errors appear with the form rather than in the board's status-change alert.
    `response.json()` behavior.
 4. While removing, the confirm and cancel buttons are disabled, duplicate submissions are prevented,
    and close/Escape attempts keep the modal open until the request finishes.
-5. On success, the board closes the modal and calls `refetch()`. The card disappears when the refreshed
-   list arrives, and the HUD derives its progress from the remaining quests. The backend keeps the
-   database row with `deletedAt` set; the quest is hidden rather than physically erased.
+5. On success, the board records the removed ID locally, closes the modal, and calls `refetch()`. The
+   card and its actions disappear immediately, and the HUD derives progress from the remaining quests
+   before the read completes. Confirmed removals stay hidden through failed or stale refreshes, while
+   unrelated cards remain interactive. The backend keeps the database row with `deletedAt` set; the
+   quest is hidden rather than physically erased.
 
 If removal fails, the modal stays open and shows the error in `role="alert"`. The quest and player
 progress remain unchanged, and confirmation becomes available for another attempt. The hook preserves
@@ -180,14 +195,16 @@ when retrying. Closing and reopening the modal starts a new removal session.
 | 125 | 2 | 25 / 100 XP |
 | 200 | 3 | 0 / 100 XP |
 
-`QuestBoardPage` calculates progress from the quests returned by `useListQuests`, which fetches all
-pages, and passes it to `QuestPlayerHud` through the `progress: PlayerProgress` prop. Progress is
-derived during rendering rather than stored in separate state. Resolving a quest triggers a refetch;
-when it completes, the HUD updates without reloading the page. Editing a resolved quest's difficulty
-also recalculates progress from the refreshed API rewards. Removing a resolved quest reduces total
-XP once the refreshed list excludes it, and can lower the player's level:
+`useListQuests` fetches all pages; `useAdvanceQuest` overlays the pending status changes on that list.
+`QuestBoardPage` calculates progress from the displayed quests and passes it to `QuestPlayerHud` through
+the `progress: PlayerProgress` prop. Progress is derived during rendering rather than stored in
+separate state. Resolving a quest immediately updates XP and level; a failed PATCH rolls both back
+along with the card. The subsequent refetch confirms the server state without reloading the page.
+Editing a resolved quest's difficulty also recalculates progress from the refreshed API rewards.
+Removing a resolved quest reduces total XP as soon as the DELETE succeeds, without waiting for the
+refreshed list, and can lower the player's level:
 
-| Total XP before | Removed quest reward | Total XP after | HUD after refetch |
+| Total XP before | Removed quest reward | Total XP after | HUD after DELETE |
 | --- | --- | --- | --- |
 | 75 | 50 | 25 | Nível 1 · 25 / 100 XP |
 | 125 | 50 | 75 | Nível 1 · 75 / 100 XP |
@@ -198,18 +215,27 @@ Cancellation or a failed DELETE also leaves progress unchanged.
 For 125 total XP, the HUD shows **Nível 2** and **25 / 100 XP**. Its `progressbar` has
 `aria-valuemin={0}`, `aria-valuemax={100}`, and `aria-valuenow={25}`, and the fill is `25%` wide. At an
 exact multiple of 100 XP, the level increases and the bar resets to `0%`. During a refetch, the HUD
-continues to reflect the currently loaded quests until the updated data arrives.
+continues to reflect the loaded quests with their pending or confirmed optimistic status overrides.
 
 ### Flow tests
 
-`apps/web/src/components/quests/quest-board.page.test.tsx` covers status transitions, editing, removal,
-and player progress: prefilled fields for the selected quest, successful persistence and refetching,
-disabled buttons during pending requests, duplicate-submission prevention, and errors that preserve
-the current column, edit form, or removal confirmation. It also checks progress from loaded resolved
-quests and XP/level updates after resolving or removing a quest and refetching without remounting the
-board. Removal tests cover cancellation through Cancel/Escape/close, an open confirmation during a
-pending request, retry after failure, card disappearance after refetch, the 75-to-25 and 125-to-75 XP
-cases, and unchanged XP when removing unresolved quests or when deletion fails.
+`apps/web/src/components/quests/quest-board.page.test.tsx` covers optimistic status transitions,
+editing, removal, and player progress. Controlled promises verify moves and XP/level changes before
+the PATCH settles, rollback and alerts after failure, per-card disabled actions, and independent
+concurrent updates in both success/failure response orders. Refresh cases cover stale snapshots,
+adopting confirmed server data, keeping unrelated cards interactive, and retrying a failed refresh
+without undoing a successful PATCH. Editing tests cover prefilled fields, persistence, duplicate
+submission prevention, and errors preserving the form. Removal tests cover cancellation through
+Cancel/Escape/close, an open confirmation during a pending request, retry after failure, card
+disappearance before refetch, continued interaction with unrelated cards, failed and stale refreshes,
+the immediate 75-to-25 and 125-to-75 XP cases, and unchanged XP when removing unresolved quests or when
+deletion fails. Removing the last card keeps the empty columns visible while the list refreshes.
+
+`use-advance-quest.use-case.test.tsx` checks same-render duplicate protection, independent per-ID
+updates, preserving refreshed fields during rollback, retaining locks until the PATCH settles, and
+reconciling the PATCH response's status with the loaded list. Integration cases compose the real list
+and advancement hooks to cover a divergent post-PATCH read, unlocking after a failed read, rollback
+to the last confirmed status, and an older cancelled refresh settling after a newer successful one.
 
 `calculate-player-progress.test.ts` covers the level boundaries above, sums multiple resolved quests,
 ignores unresolved quests, and checks that API rewards are used without mutating the input.
@@ -223,6 +249,7 @@ validation, and propagation of a 404 API error. Run these tests from `apps/web/`
 
 ```bash
 bun run test src/components/quests/quest-board.page.test.tsx
+bun run test src/domain/quests/use-advance-quest.use-case.test.tsx
 bun run test src/domain/quests/calculate-player-progress.test.ts
 bun run test src/components/quests/quest-player-hud.component.test.tsx
 bun run test src/domain/quests/use-delete-quest.use-case.test.tsx
