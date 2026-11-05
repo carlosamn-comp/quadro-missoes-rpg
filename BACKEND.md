@@ -72,7 +72,9 @@ Clean Architecture, one feature spanning three layers under `apps/rest-server/sr
 - **`domain/`** — use cases and business rules, plus pure models in `domain/model/` (application)
 - **`data/`** — Drizzle datasources, one file per entity (data)
 
-`api/` and `data/` never import from each other — both depend on `domain/`, never the other way around.
+Controllers call domain use cases, which currently import and call datasources directly. Datasources
+map database entities to domain data; `api/` and `data/` never import from each other. XP rules remain
+in `domain/`.
 
 ## Quests feature
 
