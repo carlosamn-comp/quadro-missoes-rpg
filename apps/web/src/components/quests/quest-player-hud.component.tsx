@@ -15,10 +15,10 @@ export const QuestPlayerHud = ({ progress, celebrationMessage }: QuestPlayerHudP
     <div
       className="flex flex-wrap items-center gap-x-[28px] gap-y-[20px] rounded-[6px] border px-[22px] py-[16px]"
       style={{
-        background: 'var(--color-neutral-strong)',
+        background: 'var(--color-surface-dark)',
         borderColor: 'var(--color-primary-strong)',
         color: 'var(--ficha-texto)',
-        boxShadow: 'inset 0 0 0 4px var(--color-neutral-strong), inset 0 0 0 5px var(--ficha-borda)',
+        boxShadow: 'inset 0 0 0 4px var(--color-surface-dark), inset 0 0 0 5px var(--ficha-borda)',
       }}>
       <div className="flex items-center gap-[14px]">
         <div

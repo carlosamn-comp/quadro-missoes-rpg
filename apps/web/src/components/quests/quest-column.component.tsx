@@ -23,9 +23,9 @@ export const QuestColumn = ({
   pendingQuestIds,
 }: QuestColumnProps) => (
   <section
-    className="border-background-strong flex flex-col rounded-[6px] border"
+    className="border-background-strong flex flex-col rounded-[6px] border dark:border-neutral-soft"
     style={{ background: 'var(--pergaminho-coluna)' }}>
-    <div className="border-background-strong flex items-center justify-between gap-sm border-b px-[16px] pt-[14px] pb-[12px]">
+    <div className="border-background-strong flex items-center justify-between gap-sm border-b px-[16px] pt-[14px] pb-[12px] dark:border-neutral-soft">
       <div>
         <h2 className="font-secondary text-neutral-strong m-0 text-[16px] font-bold tracking-[0.04em]">{title}</h2>
         <span className="text-[14px] italic" style={{ color: 'var(--tinta-3)' }}>
@@ -34,7 +34,7 @@ export const QuestColumn = ({
       </div>
       <span
         className="font-secondary flex h-[28px] min-w-[28px] items-center justify-center rounded-full px-sm text-[13px] font-bold"
-        style={{ background: 'var(--color-neutral-strong)', color: 'var(--color-primary-soft)' }}>
+        style={{ background: 'var(--color-surface-dark)', color: 'var(--color-primary-soft)' }}>
         {quests.length}
       </span>
     </div>
@@ -42,7 +42,7 @@ export const QuestColumn = ({
     <div className="flex flex-col gap-[12px] p-[12px]">
       {quests.length === 0 && (
         <div
-          className="border-background-strong rounded-[4px] border border-dashed p-[24px_12px] text-center text-[16px] italic"
+          className="border-background-strong rounded-[4px] border border-dashed p-[24px_12px] text-center text-[16px] italic dark:border-neutral-soft"
           style={{ color: 'var(--tinta-3)' }}>
           Nenhum pergaminho aqui.
         </div>

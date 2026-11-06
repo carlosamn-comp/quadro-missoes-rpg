@@ -35,7 +35,7 @@ export function DeleteQuestModal({ quest, onClose, onSuccess }: DeleteQuestModal
         Deseja remover a missão <strong>{quest.title}</strong> do quadro?
       </p>
       {error && (
-        <p role="alert" className="text-feedback-danger mb-md text-sm">
+        <p role="alert" className="text-feedback-danger mb-md text-sm dark:text-feedback-danger-soft">
           {error.message}
         </p>
       )}

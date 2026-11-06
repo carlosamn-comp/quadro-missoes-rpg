@@ -5,6 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#000000" />
     <meta name="description" content="Quest Board — a guild board for tracking quests" />
+    <script>
+      try {
+        document.documentElement.classList.toggle('dark', localStorage.getItem('quest-board-theme') === 'dark');
+      } catch {
+        document.documentElement.classList.remove('dark');
+      }
+    </script>
     <link href="/src/assets/css/app.css" rel="stylesheet" />
 
     <title>Quest Board</title>

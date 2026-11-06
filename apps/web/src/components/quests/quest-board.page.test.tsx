@@ -175,6 +175,8 @@ describe('QuestBoardPage', () => {
       ).toEqual(['Mais recentes', 'XP crescente', 'XP decrescente']);
 
       await user.tab();
+      expect(screen.getByRole('button', { name: 'Tema escuro' })).toHaveFocus();
+      await user.tab();
       await user.tab();
 
       expect(select).toHaveFocus();
@@ -329,6 +331,7 @@ describe('QuestBoardPage', () => {
       await user.tab();
       await user.tab();
       const easyButton = group.getByRole('button', { name: 'Fácil' });
+      await user.tab();
       expect(easyButton).toHaveFocus();
 
       await user.keyboard(' ');

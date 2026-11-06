@@ -90,9 +90,10 @@ export function QuestForm(props: QuestFormProps) {
             invalid={!!titleError}
             aria-invalid={!!titleError}
             aria-describedby={titleError ? 'quest-title-error' : undefined}
+            className="bg-pergaminho-campo dark:border-neutral-soft dark:bg-pergaminho-campo dark:placeholder:text-tinta-3 dark:aria-[invalid=true]:border-feedback-danger-soft dark:aria-[invalid=true]:text-feedback-danger-soft"
           />
           {titleError && (
-            <p id="quest-title-error" className="text-feedback-danger mt-xs text-sm">
+            <p id="quest-title-error" className="text-feedback-danger mt-xs text-sm dark:text-feedback-danger-soft">
               {titleError}
             </p>
           )}
@@ -111,9 +112,12 @@ export function QuestForm(props: QuestFormProps) {
             invalid={!!descriptionError}
             aria-invalid={!!descriptionError}
             aria-describedby={descriptionError ? 'quest-description-error' : undefined}
+            className="bg-pergaminho-campo dark:border-neutral-soft dark:bg-pergaminho-campo dark:placeholder:text-tinta-3 dark:aria-[invalid=true]:border-feedback-danger-soft dark:aria-[invalid=true]:text-feedback-danger-soft"
           />
           {descriptionError && (
-            <p id="quest-description-error" className="text-feedback-danger mt-xs text-sm">
+            <p
+              id="quest-description-error"
+              className="text-feedback-danger mt-xs text-sm dark:text-feedback-danger-soft">
               {descriptionError}
             </p>
           )}
@@ -124,7 +128,7 @@ export function QuestForm(props: QuestFormProps) {
             id="quest-difficulty"
             value={values.difficulty}
             onChange={event => updateValues({ difficulty: event.target.value as QuestDifficulty })}
-            className="border-background-strong text-neutral-strong font-primary h-[44px] w-full rounded-[4px] border bg-[#f5ecd6] px-sm text-sm focus:ring-2 focus:ring-primary/50 focus:outline-hidden">
+            className="border-background-strong bg-pergaminho-campo text-neutral-strong font-primary h-[44px] w-full rounded-[4px] border px-sm text-sm focus:ring-2 focus:ring-primary/50 focus:outline-hidden dark:border-neutral-soft">
             {Object.entries(QUEST_DIFFICULTY_LABEL).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -139,7 +143,7 @@ export function QuestForm(props: QuestFormProps) {
               id="quest-status"
               value={values.status}
               onChange={event => updateValues({ status: event.target.value as QuestStatus })}
-              className="border-background-strong text-neutral-strong font-primary h-[44px] w-full rounded-[4px] border bg-[#f5ecd6] px-sm text-sm focus:ring-2 focus:ring-primary/50 focus:outline-hidden">
+              className="border-background-strong bg-pergaminho-campo text-neutral-strong font-primary h-[44px] w-full rounded-[4px] border px-sm text-sm focus:ring-2 focus:ring-primary/50 focus:outline-hidden dark:border-neutral-soft">
               {QUEST_STATUS_COLUMNS.map(column => (
                 <option key={column.status} value={column.status}>
                   {column.title}
@@ -155,7 +159,7 @@ export function QuestForm(props: QuestFormProps) {
         </Col>
         {props.errorMessage && (
           <Col sm={12} className="mt-sm">
-            <p role="alert" className="text-feedback-danger text-sm">
+            <p role="alert" className="text-feedback-danger text-sm dark:text-feedback-danger-soft">
               {props.errorMessage}
             </p>
           </Col>
