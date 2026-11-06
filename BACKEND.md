@@ -78,12 +78,48 @@ in `domain/`.
 
 ## Quests feature
 
-The only feature implemented so far. `GET /quests` (optional `status` filter, paginated), `GET /quests/:id`,
-and `POST /quests` (optional `difficulty`: `easy`, `normal`, or `high`; defaults to `normal`) — see
+The only feature implemented so far. `GET /quests` (optional `status` and `search` filters, paginated),
+`GET /quests/:id`, and `POST /quests` (optional `difficulty`: `easy`, `normal`, or `high`; defaults to
+`normal`) — see
 [`apps/rest-server/src/api/quests/`](apps/rest-server/src/api/quests/).
 
 `PATCH /quests/:id` partially updates `title`, `description`, `difficulty`, and `status`. It returns
 `422` for an empty body or an invalid value, and `404` if the quest does not exist or has been soft-deleted.
+
+### Searching quests (bonus)
+
+`GET /api/v1/quests` accepts an optional `search` query parameter. It matches a substring of the quest's
+**title**, case-insensitively, without searching descriptions. SQL pattern characters (`%`, `_`, and
+`\`) are escaped before the `ILIKE` query, so they are treated as literal title text.
+
+`QuestsQuery` trims the term and treats an empty or whitespace-only value as no search filter. Nonblank
+terms reuse `QuestTitle` validation: at most 200 characters after trimming, well-formed Unicode, visible
+content, and no disallowed control characters. Invalid terms return the standard `422` validation error.
+
+Search combines with the optional `status` filter (`open`, `in_progress`, or `resolved`) using **AND**.
+Soft-deleted quests are always excluded. `limit` and `offset` then paginate the matching quests in
+newest-first order (`createdAt` descending), for example:
+
+```http
+GET /api/v1/quests?search=forest&status=open&limit=10&offset=10
+```
+
+This skips the first 10 active, open quests whose titles contain `forest` and returns up to 10 more.
+The response's `nodes` contain only that page, while `count` is the total number matching both filters
+before pagination. `pageInfo` uses the same filtered total, so page boundaries do not include unrelated
+or removed quests. Omitting `search` or sending a blank value preserves status filtering and pagination.
+
+The request follows `QuestsController` → `ListQuestsUseCase` → `QuestsDbDatasource.findMany`. The
+datasource applies the same title, status, and soft-deletion conditions to the list and count queries;
+the use case adds each quest's derived `xpReward`.
+
+`apps/rest-server/src/api/quests/quests.get.test.ts` covers title-only matching, case-insensitivity,
+literal pattern characters, trimming and validation, and combined search/status/pagination with filtered
+counts and removed quests excluded. Run it with the test database running and migrated:
+
+```bash
+bunx nx test @repo/rest-server src/api/quests/quests.get.test.ts
+```
 
 ### Removing a quest (bonus)
 
