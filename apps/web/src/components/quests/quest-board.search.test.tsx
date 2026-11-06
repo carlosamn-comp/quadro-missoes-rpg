@@ -175,6 +175,42 @@ describe('QuestBoardPage search', () => {
     expect(listQuestsMock).toHaveBeenCalledTimes(1);
   });
 
+  it('shows no-results text when difficulty filters hide all search matches', async () => {
+    const user = userEvent.setup();
+    listQuestsMock.mockResolvedValueOnce(page([OPEN_QUEST]));
+    render(<QuestBoardPage />);
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar missões' }), 'floresta');
+    await finishDebounce();
+
+    expect(getColumnTitles('Pergaminhos Novos')).toEqual([OPEN_QUEST.title]);
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.queryByText('Nenhuma missão encontrada')).not.toBeInTheDocument();
+
+    const normalButton = screen.getByRole('button', { name: 'Normal' });
+    await user.click(normalButton);
+
+    expect(normalButton).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Fácil' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Difícil' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.getByText('Nenhuma missão encontrada')).toBeInTheDocument();
+    for (const title of ['Pergaminhos Novos', 'Em Jornada', 'Lendas Concluídas']) {
+      expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+    }
+    expect(screen.getByText('75 / 100 XP')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '75');
+    expect(screen.getByText('Recruta da Guilda Taqtile · Nível 1')).toBeInTheDocument();
+
+    await user.click(normalButton);
+    await finishDebounce();
+
+    expect(normalButton).toHaveAttribute('aria-pressed', 'true');
+    expect(getColumnTitles('Pergaminhos Novos')).toEqual([OPEN_QUEST.title]);
+    expect(screen.queryByText('Nenhuma missão encontrada')).not.toBeInTheDocument();
+    expect(listQuestsMock).toHaveBeenCalledTimes(1);
+    expect(refetch).not.toHaveBeenCalled();
+  });
+
   it.each([
     { order: 'XP crescente', titles: [EASY_QUEST.title, OPEN_QUEST.title] },
     { order: 'XP decrescente', titles: [OPEN_QUEST.title, EASY_QUEST.title] },
