@@ -30,7 +30,7 @@ export function QuestBoardToolbar({
           id="quest-sort-order"
           value={sortOrder}
           onChange={event => onSortOrderChange(event.target.value as QuestSortOrder)}
-          className="border-background-strong text-neutral-strong font-primary h-[44px] min-w-[180px] rounded-[4px] border bg-[#f5ecd6] px-sm text-sm focus:ring-2 focus:ring-primary/50 focus:outline-hidden">
+          className="border-background-strong bg-pergaminho-campo text-neutral-strong font-primary h-[44px] min-w-[180px] rounded-[4px] border px-sm text-sm focus:ring-2 focus:ring-primary/50 focus:outline-hidden dark:border-neutral-soft">
           <option value="recent">Mais recentes</option>
           <option value="xp-asc">XP crescente</option>
           <option value="xp-desc">XP decrescente</option>
@@ -48,7 +48,11 @@ export function QuestBoardToolbar({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => onDifficultyToggle(difficulty)}
-                className={buttonStyle({ variant: 'secondary', outlined: !isSelected })}>
+                className={buttonStyle({
+                  variant: 'secondary',
+                  outlined: !isSelected,
+                  className: 'dark:border-neutral-soft',
+                })}>
                 {label}
               </button>
             );
@@ -63,6 +67,7 @@ export function QuestBoardToolbar({
           value={search}
           maxLength={200}
           placeholder="Buscar pelo título"
+          className="bg-pergaminho-campo dark:border-neutral-soft dark:bg-pergaminho-campo dark:placeholder:text-tinta-3"
           onChange={eventOrValue =>
             onSearchChange(typeof eventOrValue === 'string' ? eventOrValue : eventOrValue.target.value)
           }
