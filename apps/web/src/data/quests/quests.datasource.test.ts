@@ -57,6 +57,35 @@ describe('listQuests', () => {
 
     await expect(listQuests()).rejects.toThrow();
   });
+
+  it('encodes literal search text with status and pagination and forwards the abort signal', async () => {
+    mockFetchOnce({
+      nodes: [],
+      count: 0,
+      pageInfo: { limit: 100, offset: 100, hasNextPage: false, hasPreviousPage: true },
+    });
+    const search = " O'Brien + %_\\ & 日本語 ";
+    const controller = new AbortController();
+
+    await listQuests({ search, status: 'open', limit: 100, offset: 100 }, controller.signal);
+
+    const url = new URL(vi.mocked(fetch).mock.calls[0]![0] as string);
+    expect(url.pathname).toBe('/api/v1/quests');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ search, status: 'open', limit: '100', offset: '100' });
+    expect(fetch).toHaveBeenCalledWith(url.toString(), expect.objectContaining({ signal: controller.signal }));
+  });
+
+  it('omits an empty search parameter', async () => {
+    mockFetchOnce({
+      nodes: [],
+      count: 0,
+      pageInfo: { limit: 10, offset: 0, hasNextPage: false, hasPreviousPage: false },
+    });
+
+    await listQuests({ search: '' });
+
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/api\/v1\/quests$/), expect.anything());
+  });
 });
 
 describe('createQuest', () => {

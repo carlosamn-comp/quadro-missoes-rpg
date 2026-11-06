@@ -17,6 +17,7 @@ vi.mock('@domain/quests/use-create-quest.use-case', () => ({
 }));
 
 vi.mock('@data/quests/quests.datasource', () => ({
+  listQuests: vi.fn(),
   deleteQuest: vi.fn(),
   updateQuest: vi.fn(),
 }));

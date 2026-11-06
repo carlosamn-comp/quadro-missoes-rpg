@@ -10,6 +10,7 @@ import { useAdvanceQuest } from '@domain/quests/use-advance-quest.use-case';
 import { useCreateQuest } from '@domain/quests/use-create-quest.use-case';
 import { useLevelUp } from '@domain/quests/use-level-up';
 import { useListQuests } from '@domain/quests/use-list-quests.use-case';
+import { useSearchQuests } from '@domain/quests/use-search-quests.use-case';
 import { useMemo, useState } from 'react';
 import { CreateQuestModal } from './create-quest-modal.component';
 import { DeleteQuestModal } from './delete-quest-modal.component';
@@ -35,6 +36,8 @@ const QuestBoardPage = () => {
   const [removedQuestIds, setRemovedQuestIds] = useState(new Set<string>());
   const [sortOrder, setSortOrder] = useState<QuestSortOrder>('recent');
   const [selectedDifficulties, setSelectedDifficulties] = useState<QuestDifficulty[]>(['easy', 'normal', 'high']);
+  const [search, setSearch] = useState('');
+  const { matchingIds, isLoading: isSearching, error: searchError } = useSearchQuests(search, serverQuests);
   // Confirmed deletions stay hidden even if the next read fails or returns an older list.
   const quests = useMemo(
     () => advancedQuests.filter(quest => !removedQuestIds.has(quest.id)),
@@ -61,7 +64,8 @@ const QuestBoardPage = () => {
   };
 
   const columns = useMemo(() => {
-    const visibleQuests = filterQuestsByDifficulty(quests, selectedDifficulties);
+    const searchedQuests = matchingIds === null ? quests : quests.filter(quest => matchingIds.has(quest.id));
+    const visibleQuests = filterQuestsByDifficulty(searchedQuests, selectedDifficulties);
     return QUEST_STATUS_COLUMNS.map(column => ({
       ...column,
       quests: sortQuests(
@@ -69,7 +73,14 @@ const QuestBoardPage = () => {
         sortOrder,
       ),
     }));
-  }, [quests, selectedDifficulties, sortOrder]);
+  }, [quests, matchingIds, selectedDifficulties, sortOrder]);
+
+  const hasNoSearchResults =
+    Boolean(search.trim()) &&
+    matchingIds !== null &&
+    !isSearching &&
+    !searchError &&
+    columns.every(column => column.quests.length === 0);
 
   const handleCreateQuest = async (input: QuestInput) => {
     const created = await createQuest(input);
@@ -134,7 +145,16 @@ const QuestBoardPage = () => {
             onSortOrderChange={setSortOrder}
             selectedDifficulties={selectedDifficulties}
             onDifficultyToggle={handleDifficultyToggle}
+            search={search}
+            onSearchChange={setSearch}
           />
+          {isSearching && <output className="text-neutral-strong mb-md block">Buscando missões...</output>}
+          {searchError && (
+            <Body role="alert" className="mb-md">
+              {searchError.message}
+            </Body>
+          )}
+          {hasNoSearchResults && <output className="text-neutral-strong mb-md block">Nenhuma missão encontrada</output>}
           <div className="grid grid-cols-3 items-start gap-[18px]">
             {columns.map(column => (
               <QuestColumn
