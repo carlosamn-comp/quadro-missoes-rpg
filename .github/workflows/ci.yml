@@ -85,6 +85,8 @@ jobs:
         run: bunx playwright install --with-deps chromium
 
       - name: Test end-to-end
+        env:
+          DEBUG: pw:webserver
         run: bun run test:e2e
 
       - name: Upload failure artifacts

@@ -1,4 +1,4 @@
-import { configureLogger } from '@repo/core/log';
+import { configureLogger, logger } from '@repo/core/log';
 import { configureDatabase } from '@repo/db';
 import type { AnyElysia } from 'elysia';
 import z from 'zod';
@@ -12,7 +12,9 @@ export async function configureServer(envFile: string): Promise<AnyElysia> {
   configureLogger(Env.LOGGER_LEVEL, ContextProvider.get);
   z.config(z.locales.pt());
 
+  logger.info('Starting database initialization');
   await configureDatabase();
+  logger.info('Database initialization completed');
 
   return configureRestServer({ port: Env.PORT ?? 3000, controllers: Controllers });
 }
