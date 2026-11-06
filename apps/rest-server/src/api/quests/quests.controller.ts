@@ -18,7 +18,7 @@ export const QuestsController = new Elysia({ name: 'QuestsController', prefix: '
   .model({ QuestResponse, QuestsResponse, ErrorsResponse })
 
   .get('', ({ query }) => ListQuestsUseCase.exec(query), {
-    detail: { description: 'List quests, optionally filtered by status.' },
+    detail: { description: 'List quests, optionally filtered by status and case-insensitive title search.' },
     query: QuestsQuery,
     response: { 200: 'QuestsResponse', 422: 'ErrorsResponse' },
   })

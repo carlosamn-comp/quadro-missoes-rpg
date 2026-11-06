@@ -1,4 +1,5 @@
 import { style as buttonStyle } from '@atomic/atm.button/button.component.style';
+import { TextInput } from '@atomic/atm.text-input';
 import { InputLabel } from '@atomic/atm.typography';
 import type { QuestDifficulty } from '@domain/model/quest.model';
 import type { QuestSortOrder } from '@domain/quests/sort-quests';
@@ -9,6 +10,8 @@ interface QuestBoardToolbarProps {
   onSortOrderChange: (order: QuestSortOrder) => void;
   selectedDifficulties: readonly QuestDifficulty[];
   onDifficultyToggle: (difficulty: QuestDifficulty) => void;
+  search: string;
+  onSearchChange: (value: string) => void;
 }
 
 export function QuestBoardToolbar({
@@ -16,6 +19,8 @@ export function QuestBoardToolbar({
   onSortOrderChange,
   selectedDifficulties,
   onDifficultyToggle,
+  search,
+  onSearchChange,
 }: QuestBoardToolbarProps) {
   return (
     <div className="mb-md flex flex-wrap items-end gap-md">
@@ -50,6 +55,19 @@ export function QuestBoardToolbar({
           })}
         </div>
       </fieldset>
+      <div className="flex w-full flex-col gap-xs sm:w-auto sm:flex-1">
+        <InputLabel htmlFor="quest-search">Buscar missões</InputLabel>
+        <TextInput
+          id="quest-search"
+          type="search"
+          value={search}
+          maxLength={200}
+          placeholder="Buscar pelo título"
+          onChange={eventOrValue =>
+            onSearchChange(typeof eventOrValue === 'string' ? eventOrValue : eventOrValue.target.value)
+          }
+        />
+      </div>
     </div>
   );
 }

@@ -27,6 +27,11 @@ const QuestText = z
 export const QuestTitle = QuestText.max(200);
 export const QuestDescription = QuestText.max(5000);
 
+const QuestSearch = z.preprocess(
+  value => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  QuestTitle.optional(),
+);
+
 export const QuestResponse = z
   .object({
     id: z.string(),
@@ -66,6 +71,7 @@ export const QuestParams = z.object({
 
 export const QuestsQuery = PageRequest.safeExtend({
   status: QuestStatusEnum.optional(),
+  search: QuestSearch,
 }) satisfies ZodType<ListQuestsInput>;
 
 export const QuestsResponse = PaginatedResponse(QuestResponse).meta({ id: 'QuestsResponse' }) satisfies ZodType<
