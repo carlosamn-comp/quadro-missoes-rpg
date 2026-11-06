@@ -22,7 +22,7 @@ export default defineConfig({
       cwd: fileURLToPath(new URL('../rest-server/', import.meta.url)),
       env: { ENV_FILE: 'e2e.env' },
       url: 'http://127.0.0.1:3100/api/v1/quests',
-      timeout: 120_000,
+      timeout: 60_000,
       stdout: 'pipe',
       stderr: 'pipe',
       reuseExistingServer: !process.env.CI,
@@ -32,11 +32,11 @@ export default defineConfig({
       command: 'bunx --bun vite --host 127.0.0.1 --port 4100 --strictPort',
       cwd: fileURLToPath(new URL('../web/', import.meta.url)),
       env: { VITE_API_URL: 'http://127.0.0.1:3100' },
-      url: 'http://127.0.0.1:4100',
-      timeout: 120_000,
+      // URL probes can hold Vite's temporary port-check server open and block startup.
+      wait: { stdout: /ready in/ },
+      timeout: 60_000,
       stdout: 'pipe',
       stderr: 'pipe',
-      reuseExistingServer: !process.env.CI,
     },
   ],
 });
