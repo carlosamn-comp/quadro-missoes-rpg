@@ -1,3 +1,24 @@
+.quest-player-hud {
+  position: relative;
+  isolation: isolate;
+  padding: 16px 22px;
+}
+
+.quest-player-hud:not([data-rank="recruit"]) {
+  padding-top: 44px;
+}
+
+.quest-player-hud[data-rank="hero"],
+.quest-player-hud[data-rank="legend"] {
+  padding: 56px 28px 48px;
+}
+
+.quest-player-hud__content {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .quest-player-hud-level-up {
     animation: quest-player-hud-level-up 600ms ease-out;
