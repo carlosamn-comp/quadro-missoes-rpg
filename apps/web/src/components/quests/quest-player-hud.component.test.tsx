@@ -32,6 +32,56 @@ describe('QuestPlayerHud', () => {
     },
   );
 
+  describe('rank ornaments', () => {
+    it.each([
+      { level: 1, rank: 'recruit', plaques: 0, stems: 0, corners: 0, lines: 0, sideDiamonds: 0, baseDiamonds: 0 },
+      { level: 2, rank: 'adventurer', plaques: 1, stems: 2, corners: 0, lines: 0, sideDiamonds: 0, baseDiamonds: 0 },
+      { level: 3, rank: 'hero', plaques: 1, stems: 2, corners: 4, lines: 0, sideDiamonds: 0, baseDiamonds: 0 },
+      { level: 4, rank: 'hero', plaques: 1, stems: 2, corners: 4, lines: 0, sideDiamonds: 0, baseDiamonds: 0 },
+      { level: 5, rank: 'legend', plaques: 1, stems: 0, corners: 4, lines: 4, sideDiamonds: 2, baseDiamonds: 1 },
+      { level: 10, rank: 'legend', plaques: 1, stems: 0, corners: 4, lines: 4, sideDiamonds: 2, baseDiamonds: 1 },
+    ])('shows the $rank ornaments at level $level', expected => {
+      const { container } = render(
+        <QuestPlayerHud progress={progressAt(expected.level, 25)} celebrationMessage={null} />,
+      );
+      const prefix = '.quest-player-hud-frame__';
+
+      expect(container.querySelectorAll(`${prefix}plaque`)).toHaveLength(expected.plaques);
+      expect(container.querySelectorAll(`${prefix}stem`)).toHaveLength(expected.stems);
+      expect(container.querySelectorAll(`${prefix}corner`)).toHaveLength(expected.corners);
+      expect(container.querySelectorAll(`${prefix}line`)).toHaveLength(expected.lines);
+      expect(container.querySelectorAll(`${prefix}plaque-diamond`)).toHaveLength(expected.plaques * 2);
+      expect(container.querySelectorAll(`${prefix}side-diamond`)).toHaveLength(expected.sideDiamonds);
+      expect(container.querySelectorAll(`${prefix}base-diamond`)).toHaveLength(expected.baseDiamonds);
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+
+      const frame = container.querySelector('.quest-player-hud-frame');
+      if (expected.rank === 'recruit') {
+        expect(frame).not.toBeInTheDocument();
+      } else {
+        expect(frame).toHaveAttribute('aria-hidden', 'true');
+        for (const svg of frame!.querySelectorAll('svg')) {
+          expect(svg).toHaveAttribute('focusable', 'false');
+        }
+        expect(frame!.querySelector('button, a, input, [tabindex="0"]')).toBeNull();
+      }
+    });
+
+    it('updates and removes ornaments when the supplied level rises or falls without changing XP', () => {
+      const { container, rerender } = render(<QuestPlayerHud progress={progressAt(1, 25)} celebrationMessage={null} />);
+
+      for (const level of [2, 3, 4, 5, 2, 1]) {
+        rerender(<QuestPlayerHud progress={progressAt(level, 25)} celebrationMessage={null} />);
+
+        expect(container.querySelectorAll('.quest-player-hud-frame__plaque')).toHaveLength(level === 1 ? 0 : 1);
+        expect(container.querySelectorAll('.quest-player-hud-frame__corner')).toHaveLength(level >= 3 ? 4 : 0);
+        expect(container.querySelectorAll('.quest-player-hud-frame__line')).toHaveLength(level >= 5 ? 4 : 0);
+        expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+        expect(screen.getByRole('progressbar').firstElementChild).toHaveStyle({ width: '25%' });
+      }
+    });
+  });
+
   describe('celebration presentation', () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());

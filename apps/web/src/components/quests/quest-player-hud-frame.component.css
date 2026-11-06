@@ -1,0 +1,168 @@
+.quest-player-hud-frame {
+  --frame-inset: 12px;
+  --frame-top: 20px;
+  --frame-bottom: 14px;
+  --frame-corner-reach: 30px;
+  --frame-plaque-width: 144px;
+  --frame-plaque-height: 32px;
+  --frame-crest-width: 204px;
+
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.quest-player-hud-frame__line,
+.quest-player-hud-frame__stem {
+  position: absolute;
+  background: var(--color-primary-medium);
+}
+
+.quest-player-hud-frame__line--top,
+.quest-player-hud-frame__line--bottom {
+  right: calc(var(--frame-inset) + var(--frame-corner-reach));
+  left: calc(var(--frame-inset) + var(--frame-corner-reach));
+  height: 2px;
+}
+
+.quest-player-hud-frame__line--top {
+  top: var(--frame-top);
+  transform: translateY(-50%);
+}
+
+.quest-player-hud-frame__line--bottom {
+  bottom: var(--frame-bottom);
+  transform: translateY(50%);
+}
+
+.quest-player-hud-frame__line--left,
+.quest-player-hud-frame__line--right {
+  top: calc(var(--frame-top) + var(--frame-corner-reach));
+  bottom: calc(var(--frame-bottom) + var(--frame-corner-reach));
+  width: 2px;
+}
+
+.quest-player-hud-frame__line--left {
+  left: var(--frame-inset);
+  transform: translateX(-50%);
+}
+
+.quest-player-hud-frame__line--right {
+  right: var(--frame-inset);
+  transform: translateX(50%);
+}
+
+.quest-player-hud-frame__corner {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  overflow: visible;
+}
+
+.quest-player-hud-frame__corner--top-left,
+.quest-player-hud-frame__corner--top-right {
+  top: calc(var(--frame-top) - 1px);
+}
+
+.quest-player-hud-frame__corner--bottom-left,
+.quest-player-hud-frame__corner--bottom-right {
+  bottom: calc(var(--frame-bottom) - 1px);
+}
+
+.quest-player-hud-frame__corner--top-left,
+.quest-player-hud-frame__corner--bottom-left {
+  left: calc(var(--frame-inset) - 1px);
+}
+
+.quest-player-hud-frame__corner--top-right,
+.quest-player-hud-frame__corner--bottom-right {
+  right: calc(var(--frame-inset) - 1px);
+}
+
+.quest-player-hud-frame__corner--top-right {
+  transform: rotate(90deg);
+}
+
+.quest-player-hud-frame__corner--bottom-right {
+  transform: rotate(180deg);
+}
+
+.quest-player-hud-frame__corner--bottom-left {
+  transform: rotate(270deg);
+}
+
+.quest-player-hud-frame__crest {
+  position: absolute;
+  z-index: 1;
+  top: var(--frame-top);
+  left: 50%;
+  width: var(--frame-crest-width);
+  height: var(--frame-plaque-height);
+  transform: translate(-50%, -50%);
+}
+
+.quest-player-hud-frame__plaque {
+  position: absolute;
+  left: 50%;
+  width: var(--frame-plaque-width);
+  height: var(--frame-plaque-height);
+  transform: translateX(-50%);
+}
+
+.quest-player-hud-frame__stem {
+  top: 50%;
+  width: calc((var(--frame-crest-width) - var(--frame-plaque-width)) / 2 - 8px);
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+.quest-player-hud-frame__stem--left {
+  left: 9px;
+}
+
+.quest-player-hud-frame__stem--right {
+  right: 9px;
+}
+
+.quest-player-hud-frame__diamond {
+  position: absolute;
+}
+
+.quest-player-hud-frame__plaque-diamond {
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  transform: translateY(-50%);
+}
+
+.quest-player-hud-frame__plaque-diamond--left {
+  left: 4px;
+}
+
+.quest-player-hud-frame__plaque-diamond--right {
+  right: 4px;
+}
+
+.quest-player-hud-frame__side-diamond {
+  top: calc(50% + (var(--frame-top) - var(--frame-bottom)) / 2);
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
+}
+
+.quest-player-hud-frame__side-diamond--left {
+  left: calc(var(--frame-inset) - 9px);
+}
+
+.quest-player-hud-frame__side-diamond--right {
+  right: calc(var(--frame-inset) - 9px);
+}
+
+.quest-player-hud-frame__base-diamond {
+  bottom: var(--frame-bottom);
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translate(-50%, 50%);
+}
